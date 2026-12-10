@@ -8,19 +8,524 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const DEG = Math.PI / 180;
 
+  /* ------------------------------------------------------------------ */
+  /* Per-mode parameter state + declarative control specification         */
+  /* Every mode owns its own values; switching tabs never leaks values.   */
+  /* ------------------------------------------------------------------ */
+  const DEFAULTS = {
+    image: {
+      physW: 100, f: 450, R: 25, t: 6, a: 300, D: 360, noLens: false,
+      diopter: 1.0, pupil: 2.0, fov: 40, samples: 9, sweep: false,
+    },
+    model: {
+      depth: 160, useLens: true, f: 450, R: 25, t: 6, a: 300, D: 360,
+      diopter: 1.0, pupil: 2.0, fov: 40, samples: 9, sweep: false,
+    },
+    dist: {
+      physW: 100, physH: 67, diameter: 50, f: 450, a: 300, D: 360, gain: 1,
+    },
+  };
+
+  const SPEC = {
+    image: {
+      pill: '图像模式', title: '图像 + 薄透镜',
+      intro: '给一张图片指定物理尺寸，经薄透镜成像后，观察眼睛实际看到的样子与离焦模糊。',
+      formula: '1/f = 1/a + 1/b &nbsp;·&nbsp; M = −b/a',
+      sections: [
+        { title: '1. 物体 / 图片', rows: [
+          { type: 'file', id: 'imageFile', label: '选择图片（PNG / JPG）', note: 'imageNote' },
+          { key: 'physW', label: '物面宽度 W', unit: 'mm', min: 40, max: 200, step: 1,
+            hint: '图片在真实空间中的宽度。高度按图片宽高比自动换算。' },
+        ]},
+        { title: '2. 薄透镜', rows: [
+          { key: 'f', label: '焦距 f', unit: 'mm', min: 80, max: 600, step: 5, link: 'mag',
+            hint: '焦距越短，会聚能力越强。f 接近物距 a 时像在无穷远。' },
+          { key: 'R', label: '透镜半径 R', unit: 'mm', min: 5, max: 80, step: 1,
+            hint: '透镜口径为 2R。R 与眼到透镜距离 e 共同决定视野：需满足 R ≥ e·tan(FOV/2)。' },
+          { key: 't', label: '透镜厚度 t', unit: 'mm', min: 1, max: 20, step: 1,
+            hint: '只影响 3D 摆放中透镜圆盘的显示厚度；光学计算按薄透镜近似忽略。' },
+          { key: 'a', label: '物距 a（物面→透镜）', unit: 'mm', min: 60, max: 500, step: 5, link: 'mag eye',
+            hint: '物面到透镜的距离。' },
+          { key: 'D', label: '观察距离 D（物面→眼）', unit: 'mm', min: 90, max: 1200, step: 5, link: 'eye',
+            hint: '物面到眼睛的距离，是长度（mm）。注意：这里的 D 不是屈光度单位 D。' },
+          { type: 'lock', group: 'mag', label: '锁定 f/a 比例',
+            hint: '按当前比例同步缩放 f 与 a，保持放大率基本不变。' },
+          { type: 'lock', group: 'eye', label: '锁定眼到透镜距离 e',
+            hint: '保持 e = D − a 不变：调节 a 时 D 同步变化。' },
+          { type: 'check', key: 'noLens', label: '移除透镜（f = ∞）' },
+        ]},
+        { title: '3. 眼睛 / 采样', rows: [
+          { key: 'diopter', label: '屈光度 P', unit: 'D', min: 0.5, max: 12, step: 0.1,
+            hint: '眼睛的调节力，单位 D（屈光度）。焦平面距离 d_f = 1000/P mm。' },
+          { type: 'buttons', items: [
+            { id: 'autoFocus', label: '一键对焦到像面', strong: true },
+          ]},
+          { type: 'check', key: 'sweep', label: '连续扫焦（动画）' },
+          { key: 'pupil', label: '瞳孔半径', unit: 'mm', min: 0.5, max: 4, step: 0.1,
+            hint: '瞳孔越大，离焦越明显；采样点少时会出现多个重影而非平滑模糊。' },
+          { key: 'fov', label: '视野角 FOV', unit: '°', min: 20, max: 80, step: 1,
+            hint: '眼端视图覆盖的全角范围。口径不足时画面会被裁切。' },
+          { type: 'select', key: 'samples', label: '瞳孔采样点数',
+            hint: '点数越多，离焦模糊越平滑，但计算时间越长。',
+            options: [
+              { value: 1, text: '1（针孔）' }, { value: 5, text: '5×5 网格' },
+              { value: 9, text: '9 点网格' }, { value: 25, text: '25 点圆盘' },
+            ]},
+        ]},
+      ],
+      links: {
+        mag: { kind: 'ratio', keys: ['f', 'a'] },
+        eye: { kind: 'offset', keys: ['a', 'D'] },
+      },
+    },
+    model: {
+      pill: '3D 模式', title: '3D 模型 + 眼睛调节',
+      intro: '把不同深度的物体放进场景，观察眼睛对焦到不同层时的清晰度变化，也就是调节（accommodation）线索。',
+      formula: 'd_f = 1000/P &nbsp;·&nbsp; δ = β(1 − d_f/e) + d_f/e',
+      sections: [
+        { title: '1. 3D 模型', rows: [
+          { type: 'file', id: 'modelFile', label: '选择模型（.glb / .gltf / .obj）', note: 'modelNote' },
+          { key: 'depth', label: '模型深度（距物面）', unit: 'mm', min: 20, max: 260, step: 5,
+            hint: '导入模型的中心到物面的距离。内置演示场景自带深度，此值对演示场景不生效。' },
+          { type: 'check', key: 'useLens', label: '启用外部薄透镜' },
+          { type: 'buttons', items: [
+            { id: 'proceduralBtn', label: '恢复演示场景' },
+            { id: 'focusNear', label: '对焦近层 60 mm' },
+            { id: 'focusMid', label: '对焦中层 160 mm' },
+            { id: 'focusFar', label: '对焦远层 260 mm' },
+          ]},
+        ]},
+        { title: '2. 薄透镜（本模式独立）', rows: [
+          { key: 'f', label: '焦距 f', unit: 'mm', min: 80, max: 600, step: 5, link: 'mag',
+            hint: '焦距越短，会聚能力越强。切换标签不会改变图像模式里的焦距。' },
+          { key: 'R', label: '透镜半径 R', unit: 'mm', min: 5, max: 80, step: 1,
+            hint: '透镜口径为 2R，与眼到透镜距离共同决定视野大小。' },
+          { key: 't', label: '透镜厚度 t', unit: 'mm', min: 1, max: 20, step: 1,
+            hint: '只影响 3D 摆放中透镜圆盘的显示厚度，不参与光学计算。' },
+          { key: 'a', label: '物距 a（物面→透镜）', unit: 'mm', min: 60, max: 500, step: 5, link: 'mag eye',
+            hint: '物面到透镜的距离。' },
+          { key: 'D', label: '观察距离 D（物面→眼）', unit: 'mm', min: 90, max: 1200, step: 5, link: 'eye',
+            hint: '物面到眼睛的距离，是长度（mm），不是屈光度单位 D。' },
+          { type: 'lock', group: 'mag', label: '锁定 f/a 比例',
+            hint: '按当前比例同步缩放 f 与 a，保持放大率基本不变。' },
+          { type: 'lock', group: 'eye', label: '锁定眼到透镜距离 e',
+            hint: '保持 e = D − a 不变：调节 a 时 D 同步变化。' },
+        ]},
+        { title: '3. 眼睛 / 采样', rows: [
+          { key: 'diopter', label: '屈光度 P', unit: 'D', min: 0.5, max: 12, step: 0.1,
+            hint: '眼睛的调节力，单位 D（屈光度）。焦平面距离 d_f = 1000/P mm。' },
+          { type: 'buttons', items: [
+            { id: 'autoFocus', label: '一键对焦到像面', strong: true },
+          ]},
+          { type: 'check', key: 'sweep', label: '连续扫焦（动画）' },
+          { key: 'pupil', label: '瞳孔半径', unit: 'mm', min: 0.5, max: 4, step: 0.1,
+            hint: '瞳孔越大，离焦越明显；采样点少时会出现多个重影而非平滑模糊。' },
+          { key: 'fov', label: '视野角 FOV', unit: '°', min: 20, max: 80, step: 1,
+            hint: '眼端视图覆盖的全角范围。' },
+          { type: 'select', key: 'samples', label: '瞳孔采样点数',
+            hint: '点数越多，离焦模糊越平滑，但计算时间越长。',
+            options: [
+              { value: 1, text: '1（针孔）' }, { value: 5, text: '5×5 网格' },
+              { value: 9, text: '9 点网格' }, { value: 25, text: '25 点圆盘' },
+            ]},
+        ]},
+      ],
+      links: {
+        mag: { kind: 'ratio', keys: ['f', 'a'] },
+        eye: { kind: 'offset', keys: ['a', 'D'] },
+      },
+    },
+    dist: {
+      pill: '畸变模式', title: '畸变 & 可视范围',
+      intro: '把眼睛当作光轴上的针孔，用非近轴薄透镜反向追迹，查看视野被口径裁切的范围与形变程度。此模式不计算离焦模糊。',
+      formula: 'sinθ = y/f − sinφ &nbsp;·&nbsp; h = y − a·tanθ',
+      sections: [
+        { title: '1. 几何参数（本模式独立）', rows: [
+          { type: 'note', id: 'distNote',
+            text: '使用「图像模式」导入的照片；眼睛视为光轴上的针孔，只计算几何形变，不叠加离焦模糊。' },
+          { key: 'physW', label: '物面宽度 W', unit: 'mm', min: 20, max: 300, step: 1, link: 'aspect',
+            hint: '图片的物理宽度。可勾选下方「锁定画幅比例 W/H」联动高度。' },
+          { key: 'physH', label: '物面高度 H', unit: 'mm', min: 10, max: 300, step: 1, link: 'aspect',
+            hint: '图片的物理高度。' },
+          { key: 'diameter', label: '透镜直径 Ø', unit: 'mm', min: 4, max: 150, step: 1, link: 'fnum',
+            hint: '口径越大，可视范围越宽，边缘形变通常也越明显。' },
+          { key: 'f', label: '焦距 f', unit: 'mm', min: 50, max: 1000, step: 5, link: 'fnum',
+            hint: '薄透镜焦距。与直径连动可保持光圈数 f/Ø 不变。' },
+          { key: 'a', label: '物距 a（物面→透镜）', unit: 'mm', min: 20, max: 800, step: 5, link: 'eye',
+            hint: '物面到透镜的距离。' },
+          { key: 'D', label: '观察距离 D（物面→眼）', unit: 'mm', min: 60, max: 1500, step: 5, link: 'eye',
+            hint: '物面到眼睛的距离，是长度（mm），不是屈光度单位 D。' },
+          { key: 'gain', label: '形变放大 gain', unit: '×', min: 1, max: 10, step: 1,
+            hint: '只放大画面上的形变以便观察；所有读数始终按 gain = 1 计算。' },
+          { type: 'lock', group: 'aspect', label: '锁定画幅比例 W/H',
+            hint: '按当前比例同步调整宽度与高度。' },
+          { type: 'lock', group: 'fnum', label: '锁定光圈数 f/Ø',
+            hint: '按当前比例同步调整焦距与直径，保持 f/Ø 不变。' },
+          { type: 'lock', group: 'eye', label: '锁定眼到透镜距离 e',
+            hint: '保持 e = D − a 不变：调节 a 时 D 同步变化。' },
+          { type: 'buttons', items: [
+            { id: 'distSync', label: '从图像模式复制参数', strong: true },
+            { id: 'distDownloadWarp', label: '下载畸变视图 PNG' },
+            { id: 'distDownloadMask', label: '下载可视范围 PNG' },
+          ]},
+          { type: 'note', id: 'distNote2',
+            text: '采用阿贝正弦条件（非近轴）反追迹。gain 只放大画面形变，不改变任何读数。' },
+        ]},
+      ],
+      links: {
+        aspect: { kind: 'ratio', keys: ['physW', 'physH'] },
+        fnum: { kind: 'ratio', keys: ['diameter', 'f'] },
+        eye: { kind: 'offset', keys: ['a', 'D'] },
+      },
+    },
+  };
+
   const state = {
     mode: 'image',
     ready: false,
-    lens: { f: 450, R: 25, t: 6, a: 300, D: 360, noLens: false },
-    eye: { diopter: 1.0, pupil: 2.0, fov: 40, samples: 9, sweep: false },
-    image: { img: null, canvas: null, data: null, physW: 100 },
-    model: { root: null, useLens: true, depth: 160, procedural: true },
-    dist: { physW: 100, physH: 67, diameter: 50, f: 450, a: 300, D: 360, gain: 1 },
+    params: {
+      image: { ...DEFAULTS.image },
+      model: { ...DEFAULTS.model },
+      dist: { ...DEFAULTS.dist },
+    },
+    locks: {
+      image: { mag: false, eye: false },
+      model: { mag: false, eye: false },
+      dist: { aspect: false, fnum: false, eye: false },
+    },
+    notes: {
+      imageNote: '当前：内置测试图（棋盘格 + 彩块 + 同心圆）。可替换为 PNG / JPG。',
+      modelNote: '当前：演示场景 —— 近层 60 mm 方块、中层 160 mm 环面、远层 260 mm 线框球。',
+      distNote: '使用「图像模式」导入的照片；眼睛视为光轴上的针孔，只计算几何形变，不叠加离焦模糊。',
+      distNote2: '采用阿贝正弦条件（非近轴）反追迹。gain 只放大画面形变，不改变任何读数。',
+    },
+    image: { img: null, canvas: null, data: null, physH: 66.67 },
+    model: { root: null, procedural: true },
   };
+
+  const P = (mode = state.mode) => state.params[mode];
 
   let placementRenderer, placementScene, placementCamera, placementControls, placementContent;
   let offRenderer, renderScene, modelCamera, renderTarget, pixelBuf, accumBuf;
   let updateTimer = null, sweepTimer = null, sweepPhase = 0;
+
+  /* ------------------------------------------------------------------ */
+  /* Generic control system: sliders + number inputs + link locks         */
+  /* ------------------------------------------------------------------ */
+  function findMeta(key, mode = state.mode) {
+    for (const section of SPEC[mode].sections) {
+      for (const row of section.rows) {
+        if (row.key === key) return row;
+      }
+    }
+    return null;
+  }
+
+  function decimalsOf(step) {
+    const s = String(step);
+    return s.includes('.') ? s.length - s.indexOf('.') - 1 : 0;
+  }
+
+  function formatNumber(v, step = 1) {
+    const d = decimalsOf(step);
+    return d ? Number(v).toFixed(d) : String(Math.round(v));
+  }
+
+  function makeRow(classes = '') {
+    const div = document.createElement('div');
+    div.className = `row ${classes}`.trim();
+    return div;
+  }
+
+  function buildRow(row, mode) {
+    const tip = row.hint ? ` title="${row.hint}"` : '';
+    if (row.type === 'note') {
+      const div = document.createElement('div');
+      div.className = 'note';
+      div.id = row.id;
+      div.textContent = state.notes[row.id] || row.text;
+      return div;
+    }
+    if (row.type === 'file') {
+      // Keep the file note on its own full-width line so long filenames stay readable.
+      const wrap = document.createElement('div');
+      wrap.innerHTML = `
+        <div class="row no-lock">
+          <label${tip}>本地文件</label>
+          <label class="file-btn" for="${row.id}">${row.label}</label>
+          <span></span>
+        </div>
+        <div class="note file-note" id="${row.note}"></div>`;
+      return wrap;
+    }
+    if (row.type === 'buttons') {
+      const div = makeRow('no-lock');
+      const bar = document.createElement('div');
+      bar.className = 'btn-row';
+      bar.style.gridColumn = '1 / -1';
+      row.items.forEach((item) => {
+        const b = document.createElement('button');
+        b.className = `mini${item.strong ? ' strong' : ''}`;
+        b.id = item.id;
+        b.textContent = item.label;
+        bar.appendChild(b);
+      });
+      div.appendChild(bar);
+      return div;
+    }
+    if (row.type === 'lock') {
+      const div = makeRow('no-lock');
+      div.innerHTML = `
+        <label${tip}>${row.label}</label>
+        <label class="checkline sel-wrap"${tip || ` title="勾选后，同组参数按比例或差值协同调整"`}>
+          <input type="checkbox" data-lock="${row.group}">
+          <span>联动锁定</span>
+        </label>`;
+      return div;
+    }
+
+    const div = makeRow(row.type === 'check' || row.type === 'select' ? 'no-lock' : '');
+    const value = P(mode)[row.key];
+    if (row.type === 'check') {
+      div.dataset.key = row.key;
+      div.innerHTML = `
+        <label for="chk_${row.key}"${tip}>${row.label}</label>
+        <label class="checkline sel-wrap"${tip}>
+          <input id="chk_${row.key}" type="checkbox" data-key="${row.key}" ${value ? 'checked' : ''}>
+          <span>${value ? 'on' : 'off'}</span>
+        </label>`;
+      return div;
+    }
+    if (row.type === 'select') {
+      div.dataset.key = row.key;
+      const options = row.options.map((o) =>
+        `<option value="${o.value}"${o.value === value ? ' selected' : ''}>${o.text}</option>`).join('');
+      div.innerHTML = `
+        <label for="sel_${row.key}"${tip}>${row.label}</label>
+        <select id="sel_${row.key}" class="sel-wrap" data-key="${row.key}"${tip}>${options}</select>`;
+      return div;
+    }
+    div.dataset.key = row.key;
+    div.innerHTML = `
+      <label for="num_${row.key}"${tip}>${row.label}</label>
+      <input id="rng_${row.key}" type="range" data-role="range" data-key="${row.key}"${tip}
+             min="${row.min}" max="${row.max}" step="${row.step}" value="${value}">
+      <div class="num-wrap">
+        <input id="num_${row.key}" type="number" data-role="number" data-key="${row.key}"${tip}
+               min="${row.min}" max="${row.max}" step="${row.step}" value="${formatNumber(value, row.step)}">
+        <span class="unit">${row.unit || ''}</span>
+      </div>`;
+    return div;
+  }
+
+  function buildControls() {
+    const root = el('controlsRoot');
+    root.innerHTML = '';
+    const spec = SPEC[state.mode];
+    spec.sections.forEach((section) => {
+      const sec = document.createElement('section');
+      sec.className = 'group';
+      const title = document.createElement('div');
+      title.className = 'group-title';
+      title.textContent = section.title;
+      sec.appendChild(title);
+      section.rows.forEach((row) => sec.appendChild(buildRow(row, state.mode)));
+      root.appendChild(sec);
+    });
+    refreshNotes();
+    refreshLinkedHighlights();
+    bindActionButtons();
+  }
+
+  function refreshNotes() {
+    Object.keys(state.notes).forEach((id) => {
+      const node = el(id);
+      if (node) node.textContent = state.notes[id];
+    });
+  }
+
+  function refreshControls(mode = state.mode) {
+    if (mode !== state.mode) return;
+    document.querySelectorAll('#controlsRoot [data-key]').forEach((node) => {
+      const key = node.dataset.key;
+      const meta = findMeta(key);
+      const value = P()[key];
+      if (node.dataset.role === 'range') node.value = value;
+      else if (node.dataset.role === 'number') node.value = formatNumber(value, meta.step);
+      else if (node.type === 'checkbox') {
+        node.checked = !!value;
+        const label = node.parentElement.querySelector('span');
+        if (label) label.textContent = value ? 'on' : 'off';
+      } else if (node.tagName === 'SELECT') node.value = String(value);
+    });
+    refreshLinkedHighlights();
+  }
+
+  function refreshLinkedHighlights() {
+    document.querySelectorAll('#controlsRoot .row[data-key]').forEach((row) => {
+      const meta = findMeta(row.querySelector('[data-key]').dataset.key);
+      const groups = meta && meta.link ? meta.link.split(/\s+/) : [];
+      row.classList.toggle('linked', groups.some((g) => state.locks[state.mode][g]));
+    });
+    document.querySelectorAll('#controlsRoot [data-lock]').forEach((cb) => {
+      cb.checked = !!state.locks[state.mode][cb.dataset.lock];
+    });
+  }
+
+  function enforceConstraints(mode) {
+    const p = P(mode);
+    if (mode === 'dist') {
+      // The eye-distance lock moves a and D together, so no clamping is needed.
+      if (!state.locks[mode].eye) {
+        p.D = Math.max(p.D, p.a + 5);
+        p.a = Math.min(p.a, p.D - 5);
+      }
+      return;
+    }
+    // Keep the eye behind the lens unless the e = D - a lock is active.
+    if (!state.locks[mode].eye) p.D = Math.max(p.D, p.a + 20);
+    if (mode === 'model') p.depth = Math.min(p.depth, Math.max(40, p.a - 20));
+  }
+
+  function applySideEffects(mode, key) {
+    const p = P(mode);
+    if (mode === 'image' && key === 'physW') {
+      state.image.physH = p.physW * (state.image.data
+        ? state.image.data.height / state.image.data.width : 2 / 3);
+    }
+    if (mode === 'model' && key === 'depth' && state.model.root && !state.model.procedural) {
+      state.model.root.position.z = -p.depth;
+    }
+  }
+
+  function applyLinks(mode, key, oldValue, newValue) {
+    const links = SPEC[mode].links || {};
+    Object.keys(links).forEach((name) => {
+      const link = links[name];
+      if (!state.locks[mode][name] || link.keys.indexOf(key) < 0) return;
+      link.keys.forEach((other) => {
+        if (other === key) return;
+        const p = P(mode);
+        const delta = link.kind === 'ratio'
+          ? (oldValue > 0 ? p[other] * (newValue / oldValue) : p[other])
+          : p[other] + (newValue - oldValue);
+        setParam(other, delta, mode, false);
+      });
+    });
+  }
+
+  function setParam(key, rawValue, mode = state.mode, fromUser = true) {
+    const meta = findMeta(key, mode);
+    if (!meta) return;
+    const p = P(mode);
+    const oldValue = p[key];
+    const step = meta.step || 1;
+    const v = clamp(Math.round(Number(rawValue) / step) * step, meta.min, meta.max);
+    if (!isFinite(v)) return;
+    p[key] = Number(v.toFixed(decimalsOf(step)));
+    enforceConstraints(mode);
+    applySideEffects(mode, key);
+    if (fromUser) applyLinks(mode, key, oldValue, p[key]);
+    if (mode === state.mode) {
+      refreshControls(mode);
+      scheduleUpdate();
+    }
+  }
+
+  function setNote(id, text) {
+    state.notes[id] = text;
+    refreshNotes();
+  }
+
+  function bindActionButtons() {
+    const on = (id, handler) => {
+      const button = el(id);
+      if (button) button.addEventListener('click', handler);
+    };
+    const setFocus = (mm) => {
+      if (!('diopter' in P())) return;
+      setParam('diopter', clamp(1000 / mm, 0.5, 12));
+    };
+    on('autoFocus', () => {
+      const o = computeOptics();
+      if (state.mode !== 'dist' && o.apparent > 10 && o.apparent < 1250) setFocus(o.apparent);
+    });
+    on('focusNear', () => setFocus(P().D - 60));
+    on('focusMid', () => setFocus(P().D - 160));
+    on('focusFar', () => setFocus(P().D - 260));
+    on('proceduralBtn', () => buildProceduralModel());
+    on('distSync', () => {
+      const src = state.params.image, dst = state.params.dist;
+      dst.physW = src.physW;
+      dst.physH = clamp(Math.round(state.image.physH || src.physW * 2 / 3),
+        findMeta('physH', 'dist').min, findMeta('physH', 'dist').max);
+      dst.f = src.f;
+      dst.diameter = clamp(2 * src.R, findMeta('diameter', 'dist').min, findMeta('diameter', 'dist').max);
+      dst.a = src.a;
+      dst.D = src.D;
+      refreshControls('dist');
+      scheduleUpdate(true);
+    });
+    on('distDownloadWarp', () => download(el('distWarpCanvas').toDataURL('image/png'), 'distorted_view.png'));
+    on('distDownloadMask', () => download(el('distSourceCanvas').toDataURL('image/png'), 'visible_range.png'));
+  }
+
+  function onControlsInput(event) {
+    const node = event.target;
+    if (node.dataset.role !== 'range') return;
+    setParam(node.dataset.key, parseFloat(node.value));
+  }
+
+  function onControlsChange(event) {
+    const node = event.target;
+    if (node.dataset.lock) {
+      state.locks[state.mode][node.dataset.lock] = node.checked;
+      refreshLinkedHighlights();
+      return;
+    }
+    const key = node.dataset.key;
+    if (!key) return;
+    if (node.dataset.role === 'number') {
+      setParam(key, parseFloat(node.value));
+      return;
+    }
+    if (node.type === 'checkbox') {
+      setParam(key, node.checked);
+      if (key === 'sweep') startSweep();
+      return;
+    }
+    if (node.tagName === 'SELECT') setParam(key, parseInt(node.value, 10));
+  }
+
+  function startSweep() {
+    if (sweepTimer) clearInterval(sweepTimer);
+    sweepTimer = setInterval(() => {
+      // Only the active tab sweeps; the other tab keeps its own focus value.
+      if (!P().sweep) return;
+      sweepPhase += 0.16;
+      setParam('diopter', 1.2 + (Math.sin(sweepPhase) + 1) * 4.4);
+    }, 130);
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    const spec = SPEC[mode];
+    ['image', 'model', 'dist'].forEach((m) => {
+      el(`tab${m[0].toUpperCase()}${m.slice(1)}`).classList.toggle('active', m === mode);
+    });
+    el('imageCanvas').hidden = mode !== 'image';
+    el('modelCanvas').hidden = mode !== 'model';
+    el('mainViews').hidden = mode === 'dist';
+    el('distViews').hidden = mode !== 'dist';
+    el('mainLegend').hidden = mode === 'dist';
+    el('modePill').textContent = spec.pill;
+    el('modeTitle').textContent = spec.title;
+    el('modeIntro').textContent = spec.intro;
+    el('formula').innerHTML = spec.formula;
+    el('observedTag').textContent = mode === 'image' ? '观察视图' : '投影视图';
+    buildControls();
+    scheduleUpdate(true);
+  }
 
   /* ------------------------------------------------------------------ */
   /* Default image (a procedural high-contrast target)                   */
@@ -31,7 +536,7 @@
     const g = c.getContext('2d');
     g.fillStyle = '#f5f7fb'; g.fillRect(0, 0, c.width, c.height);
 
-    // checkerboard for high-frequency detail
+    // Checkerboard for high-frequency detail.
     const s = 48;
     for (let y = 0; y < c.height; y += s) {
       for (let x = 0; x < c.width; x += s) {
@@ -39,7 +544,7 @@
         g.fillRect(x, y, s, s);
       }
     }
-    // colored quadrants and concentric rings
+    // Colored quadrants and concentric rings.
     g.fillStyle = 'rgba(98,182,255,0.72)'; g.fillRect(0, 0, 384, 256);
     g.fillStyle = 'rgba(255,159,107,0.72)'; g.fillRect(384, 256, 384, 256);
     g.strokeStyle = '#ffffff'; g.lineWidth = 5;
@@ -71,7 +576,7 @@
     g.drawImage(img, 0, 0, c.width, c.height);
     state.image.canvas = c;
     state.image.data = g.getImageData(0, 0, c.width, c.height);
-    state.image.physH = state.image.physW * c.height / c.width;
+    state.image.physH = P('image').physW * c.height / c.width;
   }
 
   function sampleSourceAt(xMM, yMM, physW, physH, out) {
@@ -101,20 +606,20 @@
   }
 
   function sampleSource(xMM, yMM, out) {
-    return sampleSourceAt(xMM, yMM, state.image.physW, state.image.physH, out);
+    return sampleSourceAt(xMM, yMM, P().physW, state.image.physH, out);
   }
 
   /* ------------------------------------------------------------------ */
   /* Optics                                                              */
   /* ------------------------------------------------------------------ */
   function effectiveFocal() {
-    if (state.lens.noLens) return Infinity;
-    if (state.mode === 'model' && !state.model.useLens) return Infinity;
-    return state.lens.f;
+    if (state.mode === 'image' && P().noLens) return Infinity;
+    if (state.mode === 'model' && !P().useLens) return Infinity;
+    return P().f;
   }
 
   function computeOptics() {
-    const a = state.lens.a, D = state.lens.D;
+    const a = P().a, D = P().D;
     const e = D - a;
     const f = effectiveFocal();
     let b = Infinity, m = Infinity, apparent = D, kind = 'no-lens';
@@ -135,23 +640,33 @@
       apparent: Math.abs(apparent),
       signedApparent: apparent,
       kind,
-      diopter: 1000 / state.eye.diopter,
-      fnum: isFinite(f) ? f / (2 * state.lens.R) : Infinity,
+      diopter: 1000 / P().diopter,
+      fnum: isFinite(f) ? f / (2 * P().R) : Infinity,
     };
   }
 
   function pupilSamples(count, radius) {
     const pts = [];
     if (count <= 1) return [[0, 0]];
-    const n = count === 5 ? 5 : count === 9 ? 3 : 5;
-    for (let j = 0; j < n; ++j) {
-      for (let i = 0; i < n; ++i) {
-        const x = ((i + 0.5) / n * 2 - 1) * radius;
-        const y = ((j + 0.5) / n * 2 - 1) * radius;
-        if (x * x + y * y <= radius * radius) pts.push([x, y]);
+    if (count === 5 || count === 9) {
+      // Regular grid; the 5x5 option keeps only points inside the pupil disk.
+      const n = count === 5 ? 5 : 3;
+      for (let j = 0; j < n; ++j) {
+        for (let i = 0; i < n; ++i) {
+          const x = ((i + 0.5) / n * 2 - 1) * radius;
+          const y = ((j + 0.5) / n * 2 - 1) * radius;
+          if (x * x + y * y <= radius * radius) pts.push([x, y]);
+        }
+      }
+    } else {
+      // Vogel disk: exactly `count` points, evenly covering the pupil.
+      const golden = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < count; ++i) {
+        const r = Math.sqrt((i + 0.5) / count) * radius;
+        const th = i * golden;
+        pts.push([r * Math.cos(th), r * Math.sin(th)]);
       }
     }
-    // 9-point option: 3x3 grid + center (already included for odd n)
     return pts.length ? pts : [[0, 0]];
   }
 
@@ -166,18 +681,18 @@
     const out = img.data;
     const { a, e, f, D } = opt;
     const df = opt.diopter;
-    const tanHalf = Math.tan(state.eye.fov / 2 * DEG);
+    const tanHalf = Math.tan(P().fov / 2 * DEG);
     const aspect = H / W;
-    const R = state.lens.R;
+    const R = P().R;
     const k = isFinite(f) ? 1 + a / e - a / f : 1 + a / e;
     const alpha = e / df;
-    const samples = pupilSamples(state.eye.samples, state.eye.pupil);
+    const samples = pupilSamples(P().samples, P().pupil);
     const rgb = [0, 0, 0];
     let validTotal = 0, sampleTotal = 0;
 
     if (e <= 1 || df <= 1) {
       ctx.fillStyle = '#e9edf4'; ctx.fillRect(0, 0, W, H);
-      el('observedCaption').textContent = '几何无效：观测点必须在透镜之后，且调节距离必须为正。';
+      el('observedCaption').textContent = '几何无效：眼睛必须在透镜之后（D > a），且焦平面距离必须为正。';
       return;
     }
 
@@ -210,8 +725,8 @@
     ctx.putImageData(img, 0, 0);
     const pass = sampleTotal ? (100 * validTotal / sampleTotal).toFixed(0) : '0';
     el('observedCaption').innerHTML =
-      `CPU 反向光线追迹 · ${samples.length} 个瞳孔采样 · 透镜透过 ${pass}% · ` +
-      `焦度 ${state.eye.diopter.toFixed(1)} D (${df.toFixed(0)} mm)`;
+      `CPU 反向光线追迹｜瞳孔采样 ${samples.length} 点｜光线通过率 ${pass}%｜` +
+      `屈光度 ${P().diopter.toFixed(1)} D（焦平面 ${df.toFixed(0)} mm）`;
   }
 
   /* ------------------------------------------------------------------ */
@@ -232,7 +747,7 @@
   }
 
   function distOptics() {
-    const d = state.dist;
+    const d = P('dist');
     const R = d.diameter / 2;
     const e = d.D - d.a;
     if (e <= 1 || d.a <= 1 || d.f <= 1) return null;
@@ -240,7 +755,7 @@
     const b = Math.abs(inv) < 1e-7 ? Infinity : 1 / inv;
     const M = isFinite(b) ? -b / d.a : Infinity;
     const kPar = 1 + d.a / e - d.a / d.f;
-    const rMax = R / e;                        // tan of aperture half-angle
+    const rMax = R / e;
     const thetaMax = Math.atan(rMax);
     const hMax = distObjectRadius(rMax, { e, a: d.a, f: d.f });
     const hParMax = R * kPar;
@@ -259,17 +774,16 @@
   }
 
   function renderDist() {
-    const d = state.dist;
+    const d = P('dist');
     const o = distOptics();
     if (!o) {
       ['distSourceCaption', 'distWarpCaption'].forEach((id) => {
-        el(id).textContent = '几何无效：观测点必须在透镜之后（D > a）。';
+        el(id).textContent = '几何无效：眼睛必须在透镜之后（D > a）。';
       });
       return;
     }
-    state.dist.opt = o;
 
-    // visible fraction of the image rectangle inside the aperture disk
+    // Visible fraction of the image rectangle inside the aperture disk.
     let inside = 0;
     const N = 160;
     for (let j = 0; j < N; ++j) {
@@ -303,24 +817,24 @@
       sctx.rect(ox, oy, dw, dh);
       sctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       sctx.clip('evenodd');
-      sctx.fillStyle = 'rgba(14,17,23,0.62)';
+      sctx.fillStyle = 'rgba(29,43,61,0.58)';
       sctx.fillRect(ox, oy, dw, dh);
       sctx.restore();
 
-      sctx.strokeStyle = '#57d6a3'; sctx.lineWidth = 2;
+      sctx.strokeStyle = '#0d9265'; sctx.lineWidth = 2;
       sctx.beginPath(); sctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); sctx.stroke();
-      sctx.strokeStyle = 'rgba(87,214,163,0.85)'; sctx.setLineDash([6, 5]);
+      sctx.strokeStyle = 'rgba(13,146,101,0.85)'; sctx.setLineDash([6, 5]);
       sctx.beginPath(); sctx.ellipse(cx, cy, rxP, ryP, 0, 0, Math.PI * 2); sctx.stroke();
       sctx.setLineDash([]);
-      sctx.strokeStyle = 'rgba(255,255,255,0.55)'; sctx.lineWidth = 1;
+      sctx.strokeStyle = 'rgba(29,43,61,0.45)'; sctx.lineWidth = 1;
       sctx.beginPath();
       sctx.moveTo(cx - 10, cy); sctx.lineTo(cx + 10, cy);
       sctx.moveTo(cx, cy - 10); sctx.lineTo(cx, cy + 10);
       sctx.stroke();
     }
     el('distSourceCaption').innerHTML =
-      `可视物面半径 ${fmt(o.hMax, 1)} mm（近轴 ${fmt(o.hParMax, 1)}）· ` +
-      `图像面积 ${(100 * visFrac).toFixed(1)}% 可见 · 绿实线=非近轴，虚线=近轴`;
+      `可视物面半径 ${fmt(o.hMax, 1)} mm（近轴预测 ${fmt(o.hParMax, 1)} mm）｜` +
+      `图像可见面积 ${(100 * visFrac).toFixed(1)}%｜绿实线：非近轴边界；绿虚线：近轴边界`;
 
     /* ---- right: distorted retinal view ---- */
     const wc = el('distWarpCanvas'), W = wc.width, H = wc.height;
@@ -356,24 +870,24 @@
     }
     wctx.putImageData(img, 0, 0);
     el('distWarpCaption').innerHTML =
-      `正弦条件反光线追迹 · 半视角 ${fmt(o.thetaMax * 180 / Math.PI, 1)}° · ` +
-      `图像命中率 ${(100 * valid / (W * H)).toFixed(0)}% · 畸变放大 ${d.gain}×` +
-      (d.gain > 1 ? '（仅显示放大，指标按 1×）' : '');
+      `阿贝正弦条件反追迹｜透镜半视角 ${fmt(o.thetaMax * 180 / Math.PI, 1)}°｜` +
+      `画面命中率 ${(100 * valid / (W * H)).toFixed(0)}%｜形变放大 ${d.gain}×` +
+      (d.gain > 1 ? '（仅影响显示，读数按 1×）' : '');
 
     const cell = (k, val, cls = '') => `<div class="metric ${cls}"><div class="k">${k}</div><div class="v">${val}</div></div>`;
     el('readout').innerHTML =
       cell('像距 b', isFinite(o.b) ? `${fmt(o.b, 1)} mm` : '∞') +
-      cell('放大率 M', isFinite(o.M) ? `${fmt(o.M, 2)}×` : '∞') +
-      cell('虚像距眼', `${fmt(o.apparent, 0)} mm`) +
-      cell('f/#', o.fnum.toFixed(2)) +
-      cell('透镜半张角', `${fmt(o.thetaMax * 180 / Math.PI, 1)}°`) +
-      cell('可视 FOV 直径', `${fmt(2 * o.thetaMax * 180 / Math.PI, 1)}°`) +
+      cell('横向放大率 M', isFinite(o.M) ? `${fmt(o.M, 2)}×` : '∞') +
+      cell('眼到像面距离', `${fmt(o.apparent, 0)} mm`) +
+      cell('光圈数 f/Ø', o.fnum.toFixed(2)) +
+      cell('透镜半视角', `${fmt(o.thetaMax * 180 / Math.PI, 1)}°`) +
+      cell('可视视角（全角）', `${fmt(2 * o.thetaMax * 180 / Math.PI, 1)}°`) +
       cell('可视物面半径', `${fmt(o.hMax, 1)} mm`) +
-      cell('近轴半径', `${fmt(o.hParMax, 1)} mm`) +
-      cell('边缘径向畸变', isFinite(o.radialErr)
+      cell('近轴预测半径', `${fmt(o.hParMax, 1)} mm`) +
+      cell('边缘畸变率', isFinite(o.radialErr)
         ? `${(100 * o.radialErr).toFixed(2)}%` : '—',
         isFinite(o.radialErr) && Math.abs(o.radialErr) > 0.1 ? 'warn' : '') +
-      cell('可见图像面积', `${(100 * visFrac).toFixed(1)}%`);
+      cell('图像可见面积', `${(100 * visFrac).toFixed(1)}%`);
   }
 
   /* ------------------------------------------------------------------ */
@@ -383,7 +897,7 @@
     const c = document.createElement('canvas');
     c.width = 320; c.height = 64;
     const g = c.getContext('2d');
-    g.fillStyle = 'rgba(15,20,30,0.78)';
+    g.fillStyle = 'rgba(29,43,61,0.86)';
     g.fillRect(0, 0, 320, 64);
     g.fillStyle = color;
     g.font = 'bold 28px Segoe UI';
@@ -454,10 +968,10 @@
 
   function buildPlacement(opt) {
     clearGroup(placementContent);
-    const { a, D } = state.lens;
-    const physW = state.image.physW, physH = state.image.physH;
+    const p = P();
+    const physW = p.physW || 100, physH = state.image.physH;
 
-    // object / image plane
+    // Object / image plane.
     if (state.mode === 'image' && state.image.canvas) {
       if (!state.image.texture || state.image.texture.image !== state.image.canvas) {
         state.image.texture = new THREE.CanvasTexture(state.image.canvas);
@@ -476,52 +990,52 @@
       const clone = state.model.root.clone(true);
       clone.traverse((o) => { o.userData.noDispose = true; });
       placementContent.add(clone);
-      const lab = makeLabel(state.model.procedural ? 'DEMO  60/160/260 mm' : `3D MODEL  z=-${state.model.depth}`, '#62b6ff');
-      lab.position.set(0, 120, state.model.procedural ? -160 : -state.model.depth);
+      const lab = makeLabel(state.model.procedural ? 'DEMO  60/160/260 mm' : `3D MODEL  z=-${P().depth}`, '#62b6ff');
+      lab.position.set(0, 120, state.model.procedural ? -160 : -P().depth);
       placementContent.add(lab);
     }
 
-    // lens disc with real thickness (visual only; optics use thin-lens f)
+    // Lens disc with real thickness (visual only; optics use thin-lens f).
     if (isFinite(opt.f)) {
       const lens = new THREE.Mesh(
-        new THREE.CylinderGeometry(state.lens.R, state.lens.R, state.lens.t, 64, 1, false),
+        new THREE.CylinderGeometry(p.R, p.R, p.t, 64, 1, false),
         new THREE.MeshPhongMaterial({ color: 0x9ad8ff, transparent: true, opacity: 0.34, side: THREE.DoubleSide, shininess: 90 })
       );
       lens.rotation.x = Math.PI / 2;
-      lens.position.z = -a;
+      lens.position.z = -p.a;
       placementContent.add(lens);
-      const lab = makeLabel(`LENS  f=${isFinite(opt.f) ? opt.f.toFixed(0) : 'inf'}  R=${state.lens.R}`, '#9ad8ff');
-      lab.position.set(state.lens.R + 50, 0, -a);
+      const lab = makeLabel(`LENS  f=${isFinite(opt.f) ? opt.f.toFixed(0) : 'inf'}  R=${p.R}`, '#2b9bd6');
+      lab.position.set(p.R + 50, 0, -p.a);
       placementContent.add(lab);
     }
 
-    // eye
+    // Eye.
     const eye = new THREE.Mesh(
       new THREE.SphereGeometry(12, 24, 16),
       new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x334455 })
     );
-    eye.position.z = -D;
+    eye.position.z = -p.D;
     placementContent.add(eye);
-    const eyeLab = makeLabel('EYE', '#ffffff');
-    eyeLab.position.set(30, 28, -D);
+    const eyeLab = makeLabel('EYE', '#1d2b3d');
+    eyeLab.position.set(30, 28, -p.D);
     placementContent.add(eyeLab);
 
-    // optical axis and chief rays from object edges through lens centre to eye
+    // Optical axis and chief rays from object edges through lens centre to eye.
     placementContent.add(makeLine([
-      new THREE.Vector3(0, 0, 40), new THREE.Vector3(0, 0, -D - 40),
+      new THREE.Vector3(0, 0, 40), new THREE.Vector3(0, 0, -p.D - 40),
     ], 0x8394ad, true));
     const half = state.mode === 'image' ? physH / 2 : 100;
     [-1, 1].forEach((sign) => {
       placementContent.add(makeLine([
         new THREE.Vector3(0, sign * half, 0),
-        new THREE.Vector3(0, 0, -a),
-        new THREE.Vector3(0, 0, -D),
+        new THREE.Vector3(0, 0, -p.a),
+        new THREE.Vector3(0, 0, -p.D),
       ], 0x5f84b8, false));
     });
 
-    // apparent image plane
+    // Apparent image plane.
     if (isFinite(opt.b) && Math.abs(opt.m) < 50) {
-      const zImg = -(a + opt.b);
+      const zImg = -(p.a + opt.b);
       const iw = Math.abs(opt.m) * (state.mode === 'image' ? physW : 160);
       const ih = Math.abs(opt.m) * (state.mode === 'image' ? physH : 120);
       const im = new THREE.Mesh(
@@ -534,24 +1048,24 @@
       im.position.z = zImg;
       placementContent.add(im);
       const lab = makeLabel(
-        `${opt.kind === 'virtual' ? 'VIRTUAL' : 'REAL'} IMAGE  z=${zImg.toFixed(0)}`, '#ff9f6b');
+        `${opt.kind === 'virtual' ? 'VIRTUAL' : 'REAL'} IMAGE  z=${zImg.toFixed(0)}`, '#e5772e');
       lab.position.set(0, ih / 2 + 22, zImg);
       placementContent.add(lab);
     }
 
-    // eye accommodation plane
-    const zFocus = -D + opt.diopter;
+    // Eye accommodation plane.
+    const zFocus = -p.D + opt.diopter;
     const fp = new THREE.Mesh(
       new THREE.PlaneGeometry(Math.max(physW, 220), Math.max(physH, 160)),
-      new THREE.MeshBasicMaterial({ color: 0x57d6a3, transparent: true, opacity: 0.10, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0x57d6a3, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })
     );
     fp.position.z = zFocus;
     placementContent.add(fp);
-    const fLab = makeLabel(`FOCUS ${opt.diopter.toFixed(0)} mm`, '#57d6a3');
+    const fLab = makeLabel(`FOCUS ${opt.diopter.toFixed(0)} mm`, '#0d9265');
     fLab.position.set(0, -Math.max(physH, 160) / 2 - 22, zFocus);
     placementContent.add(fLab);
 
-    placementControls.target.set(0, 0, -a * 0.5);
+    placementControls.target.set(0, 0, -p.a * 0.5);
     renderPlacement();
   }
 
@@ -629,7 +1143,7 @@
 
     group.traverse((o) => { o.frustumCulled = false; });
     setModelRoot(group, true);
-    el('modelNote').textContent = '内置演示：近层立方体 z=60 · 中层环面 z=160 · 远层线框球 z=260 mm。';
+    setNote('modelNote', '当前：演示场景 —— 近层 60 mm 方块、中层 160 mm 环面、远层 260 mm 线框球。');
   }
 
   function setModelRoot(root, procedural) {
@@ -637,7 +1151,7 @@
     state.model.root = root;
     state.model.procedural = procedural;
     // Procedural demo already encodes depth in local z; imported models use the depth slider.
-    root.position.z = procedural ? 0 : -state.model.depth;
+    root.position.z = procedural ? 0 : -P('model').depth;
     if (renderScene) renderScene.add(root);
     scheduleUpdate();
   }
@@ -664,7 +1178,7 @@
   // Custom projective camera: maps world (x,y,z) to angular coordinates at eye.
   // World z is negative toward the lens; s = -z is distance from object plane.
   function projectionMatrix(px, py, opt) {
-    const a = state.lens.a;
+    const a = P().a;
     const e = opt.e;
     const df = opt.diopter;
     const f = opt.f;
@@ -693,7 +1207,7 @@
     renderTarget.setSize(W, H);
     accumBuf.fill(0);
 
-    const samples = pupilSamples(state.eye.samples, state.eye.pupil);
+    const samples = pupilSamples(P().samples, P().pupil);
     for (let si = 0; si < samples.length; ++si) {
       modelCamera.projectionMatrix.copy(projectionMatrix(samples[si][0], samples[si][1], opt));
       modelCamera.projectionMatrixInverse.copy(modelCamera.projectionMatrix).invert();
@@ -725,37 +1239,14 @@
     }
     ctx.putImageData(img, 0, 0);
     el('observedCaption').innerHTML =
-      `GPU 自定义投影 · ${n} 个瞳孔采样 · 焦平面 ${opt.diopter.toFixed(0)} mm ` +
-      `(${(1000 / opt.diopter).toFixed(2)} D) · ${opt.kind === 'no-lens' ? '无外部透镜' : '含外部薄透镜'}`;
+      `GPU 自定义投影｜瞳孔采样 ${n} 点｜焦平面 ${opt.diopter.toFixed(0)} mm` +
+      `（屈光度 ${(1000 / opt.diopter).toFixed(2)} D）｜${opt.kind === 'no-lens' ? '未启用外部透镜' : '启用外部透镜'}`;
   }
 
   /* ------------------------------------------------------------------ */
-  /* UI plumbing                                                         */
+  /* Rendering orchestration                                             */
   /* ------------------------------------------------------------------ */
   function fmt(v, digits = 0) { return Number(v).toFixed(digits); }
-
-  function bindRange(id, apply, format) {
-    const input = el(id), span = el(id + 'Val');
-    const handler = () => {
-      const v = parseFloat(input.value);
-      apply(v);
-      span.textContent = format ? format(v) : `${fmt(v)}`;
-      scheduleUpdate();
-    };
-    input.addEventListener('input', handler);
-    handler();
-  }
-
-  function bindCheck(id, apply, format) {
-    const input = el(id), span = el(id + 'Val');
-    const handler = () => {
-      apply(input.checked);
-      if (span) span.textContent = format ? format(input.checked) : (input.checked ? 'on' : 'off');
-      scheduleUpdate();
-    };
-    input.addEventListener('change', handler);
-    handler();
-  }
 
   function scheduleUpdate(immediate = false) {
     if (!state.ready) return;
@@ -763,30 +1254,10 @@
     updateTimer = setTimeout(updateAll, immediate ? 0 : 70);
   }
 
-  function setMode(mode) {
-    state.mode = mode;
-    el('tabImage').classList.toggle('active', mode === 'image');
-    el('tabModel').classList.toggle('active', mode === 'model');
-    el('tabDist').classList.toggle('active', mode === 'dist');
-    el('imageGroup').hidden = mode !== 'image';
-    el('modelGroup').hidden = mode !== 'model';
-    el('distGroup').hidden = mode !== 'dist';
-    el('imageCanvas').hidden = mode !== 'image';
-    el('modelCanvas').hidden = mode !== 'model';
-    el('mainViews').hidden = mode === 'dist';
-    el('distViews').hidden = mode !== 'dist';
-    el('mainLegend').hidden = mode === 'dist';
-    el('modePill').textContent = mode === 'image' ? 'IMAGE MODE'
-      : mode === 'model' ? '3D MODEL MODE' : 'DISTORTION MODE';
-    el('modeTitle').textContent = mode === 'image' ? '图像 + 薄透镜'
-      : mode === 'model' ? '3D 模型 + 眼睛调节' : '畸变 & 可视范围';
-    scheduleUpdate(true);
-  }
-
   function updateReadout(opt) {
     const cell = (k, v, cls = '') => `<div class="metric ${cls}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
     const kindMap = {
-      'no-lens': '无透镜', real: '实像', virtual: '虚像', 'behind-eye': '像在眼后',
+      'no-lens': '未成像（无透镜）', real: '实像', virtual: '虚像', 'behind-eye': '实像在眼后',
     };
     const bTxt = isFinite(opt.b) ? `${fmt(opt.b, 1)} mm` : '∞';
     const mTxt = isFinite(opt.m) ? `${fmt(opt.m, 2)}×` : '∞';
@@ -795,21 +1266,21 @@
     el('readout').innerHTML =
       cell('焦距 f', fTxt) +
       cell('像距 b', bTxt) +
-      cell('放大率 M', mTxt) +
-      cell('透镜→眼 e', `${fmt(opt.e, 0)} mm`) +
-      cell('像性质', kindMap[opt.kind]) +
-      cell('眼到像面', `${fmt(opt.apparent, 0)} mm`) +
-      cell('眼睛调节', `${state.eye.diopter.toFixed(1)} D / ${fmt(opt.diopter, 0)} mm`) +
-      cell('焦距比 f/#', isFinite(opt.fnum) ? opt.fnum.toFixed(2) : '∞') +
-      (warnSingular ? cell('警告', 'f≈a，像在无穷远', 'warn') : '');
+      cell('横向放大率 M', mTxt) +
+      cell('眼到透镜 e', `${fmt(opt.e, 0)} mm`) +
+      cell('成像类型', kindMap[opt.kind]) +
+      cell('眼到像面距离', `${fmt(opt.apparent, 0)} mm`) +
+      cell('屈光度 P / 焦平面', `${P().diopter.toFixed(1)} D / ${fmt(opt.diopter, 0)} mm`) +
+      cell('光圈数 f/(2R)', isFinite(opt.fnum) ? opt.fnum.toFixed(2) : '∞') +
+      (warnSingular ? cell('提示', 'f ≈ a，像在无穷远', 'warn') : '');
 
     if (state.mode === 'image') {
       el('placementCaption').innerHTML =
-        `物体在 z=0，透镜在 z=−${fmt(opt.a)}，眼在 z=−${fmt(opt.D)}。橙色面为${kindMap[opt.kind]}；绿色面为眼睛当前焦平面。`;
+        `物面在 z=0，透镜 z=−${fmt(opt.a)} mm，眼 z=−${fmt(opt.D)} mm。橙色为像面（${kindMap[opt.kind]}），绿色为当前焦平面。`;
     } else {
       el('placementCaption').innerHTML = state.model.procedural
-        ? `演示场景近/中/远层在 z=−60/−160/−260 mm，透镜 z=−${fmt(opt.a)}，眼 z=−${fmt(opt.D)}。绿色面为当前焦平面。`
-        : `3D 模型中心 z=−${state.model.depth}，透镜 z=−${fmt(opt.a)}，眼 z=−${fmt(opt.D)}。绿色面为当前焦平面。`;
+        ? `演示场景近 / 中 / 远层分别位于 z=−60 / −160 / −260 mm；透镜 z=−${fmt(opt.a)} mm，眼 z=−${fmt(opt.D)} mm。绿色为当前焦平面。`
+        : `模型中心 z=−${P().depth} mm，透镜 z=−${fmt(opt.a)} mm，眼 z=−${fmt(opt.D)} mm。绿色为当前焦平面。`;
     }
   }
 
@@ -824,116 +1295,31 @@
     renderPlacement();
   }
 
+  /* ------------------------------------------------------------------ */
+  /* UI plumbing                                                         */
+  /* ------------------------------------------------------------------ */
+  function download(url, name) {
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+  }
+
   function setupUI() {
-    bindRange('physW', (v) => { state.image.physW = v; state.image.physH = v * (state.image.data ? state.image.data.height / state.image.data.width : 2 / 3); }, (v) => `${v} mm`);
-    bindRange('modelDepth', (v) => {
-      state.model.depth = Math.min(v, state.lens.a - 20);
-      if (state.model.root && !state.model.procedural) state.model.root.position.z = -state.model.depth;
-    }, () => `${state.model.depth} mm`);
-    bindRange('f', (v) => { state.lens.f = v; }, (v) => `${v} mm`);
-    bindRange('R', (v) => { state.lens.R = v; }, (v) => `${v} mm`);
-    bindRange('t', (v) => { state.lens.t = v; }, (v) => `${v} mm`);
-    bindRange('a', (v) => {
-      state.lens.a = v;
-      if (state.lens.D < v + 20) { state.lens.D = v + 20; el('D').value = state.lens.D; el('DVal').textContent = `${state.lens.D} mm`; }
-      el('modelDepth').max = Math.max(40, v - 20);
-      if (state.model.depth > v - 20) {
-        state.model.depth = v - 20;
-        el('modelDepth').value = state.model.depth;
-        el('modelDepthVal').textContent = `${state.model.depth} mm`;
-        if (state.model.root && !state.model.procedural) state.model.root.position.z = -state.model.depth;
-      }
-    }, (v) => `${v} mm`);
-    bindRange('D', (v) => {
-      state.lens.D = v;
-      if (state.lens.a > v - 20) { state.lens.a = v - 20; el('a').value = state.lens.a; el('aVal').textContent = `${state.lens.a} mm`; }
-    }, (v) => `${v} mm`);
-    bindRange('focusDiopter', (v) => { state.eye.diopter = v; }, (v) => `${v.toFixed(1)} D / ${fmt(1000 / v)} mm`);
-    bindRange('pupil', (v) => { state.eye.pupil = v; }, (v) => `${v.toFixed(1)} mm`);
-    bindRange('fov', (v) => { state.eye.fov = v; }, (v) => `${v}°`);
-    el('samples').addEventListener('change', () => {
-      state.eye.samples = parseInt(el('samples').value, 10);
-      el('samplesVal').textContent = el('samples').selectedOptions[0].textContent;
-      scheduleUpdate();
-    });
-    bindCheck('noLens', (v) => { state.lens.noLens = v; }, (v) => v ? 'on' : 'off');
-    bindCheck('useLens', (v) => { state.model.useLens = v; }, (v) => v ? 'on' : 'off');
-    bindCheck('sweep', (v) => {
-      state.eye.sweep = v;
-      clearInterval(sweepTimer);
-      if (v) {
-        sweepTimer = setInterval(() => {
-          sweepPhase += 0.16;
-          const d = 1.2 + (Math.sin(sweepPhase) + 1) * 4.4;
-          el('focusDiopter').value = d.toFixed(1);
-          el('focusDiopter').dispatchEvent(new Event('input'));
-        }, 130);
-      }
-    }, (v) => v ? 'scanning' : 'off');
-
-    bindRange('distPhysW', (v) => { state.dist.physW = v; }, (v) => `${v} mm`);
-    bindRange('distPhysH', (v) => { state.dist.physH = v; }, (v) => `${v} mm`);
-    bindRange('distDiam', (v) => { state.dist.diameter = v; }, (v) => `${v} mm`);
-    bindRange('distF', (v) => { state.dist.f = v; }, (v) => `${v} mm`);
-    bindRange('distA', (v) => {
-      state.dist.a = v;
-      if (state.dist.D < v + 1) {
-        state.dist.D = v + 20;
-        el('distD').value = state.dist.D;
-        el('distDVal').textContent = `${state.dist.D} mm`;
-      }
-    }, (v) => `${v} mm`);
-    bindRange('distD', (v) => {
-      state.dist.D = v;
-      if (state.dist.a > v - 1) {
-        state.dist.a = Math.max(20, v - 1);
-        el('distA').value = state.dist.a;
-        el('distAVal').textContent = `${state.dist.a} mm`;
-      }
-    }, (v) => `${v} mm`);
-    bindRange('distGain', (v) => { state.dist.gain = v; }, (v) => v === 1 ? '1× (真实)' : `${v}× (放大)`);
-
-    el('distSync').addEventListener('click', () => {
-      const s = state.dist;
-      s.physW = state.image.physW;
-      s.physH = Math.round(state.image.physH || s.physW * 2 / 3);
-      s.f = state.lens.f;
-      s.diameter = 2 * state.lens.R;
-      s.a = state.lens.a;
-      s.D = state.lens.D;
-      const set = (id, v, unit = ' mm') => {
-        el(id).value = v;
-        el(id + 'Val').textContent = `${v}${unit}`;
-      };
-      set('distPhysW', s.physW); set('distPhysH', s.physH);
-      set('distF', s.f); set('distDiam', s.diameter);
-      set('distA', s.a); set('distD', s.D);
-      scheduleUpdate(true);
-    });
-    el('distDownloadWarp').addEventListener('click', () => {
-      download(el('distWarpCanvas').toDataURL('image/png'), 'distorted_view.png');
-    });
-    el('distDownloadMask').addEventListener('click', () => {
-      download(el('distSourceCanvas').toDataURL('image/png'), 'visible_range.png');
-    });
+    const root = el('controlsRoot');
+    root.addEventListener('input', onControlsInput);
+    root.addEventListener('change', onControlsChange);
+    startSweep();
 
     el('tabImage').addEventListener('click', () => setMode('image'));
     el('tabModel').addEventListener('click', () => setMode('model'));
     el('tabDist').addEventListener('click', () => setMode('dist'));
 
-    const setFocus = (mm) => {
-      const d = clamp(1000 / mm, 0.5, 12);
-      el('focusDiopter').value = d.toFixed(1);
-      el('focusDiopter').dispatchEvent(new Event('input'));
-    };
-    el('autoFocus').addEventListener('click', () => {
-      const o = computeOptics();
-      if (o.apparent > 10 && o.apparent < 1250) setFocus(o.apparent);
+    el('downloadObserved').addEventListener('click', () => {
+      const canvas = state.mode === 'image' ? el('imageCanvas') : el('modelCanvas');
+      download(canvas.toDataURL('image/png'), 'observed_view.png');
     });
-    el('focusNear').addEventListener('click', () => setFocus(state.lens.D - 60));
-    el('focusMid').addEventListener('click', () => setFocus(state.lens.D - 160));
-    el('focusFar').addEventListener('click', () => setFocus(state.lens.D - 260));
-    el('proceduralBtn').addEventListener('click', () => buildProceduralModel());
+    el('downloadPlacement').addEventListener('click', () => {
+      download(placementRenderer.domElement.toDataURL('image/png'), 'placement_3d.png');
+    });
 
     el('imageFile').addEventListener('change', (ev) => {
       const file = ev.target.files[0];
@@ -945,13 +1331,11 @@
           state.image.img = img;
           prepareImageData();
           state.image.texture = null;
-          state.dist.physW = state.image.physW;
-          state.dist.physH = Math.round(state.image.physH);
-          el('distPhysW').value = state.dist.physW;
-          el('distPhysWVal').textContent = `${state.dist.physW} mm`;
-          el('distPhysH').value = state.dist.physH;
-          el('distPhysHVal').textContent = `${state.dist.physH} mm`;
-          el('imageNote').textContent = `${file.name} · ${img.naturalWidth}×${img.naturalHeight}`;
+          // Importing an image seeds only the geometric size in distortion mode.
+          state.params.dist.physW = Math.round(P('image').physW);
+          state.params.dist.physH = Math.round(state.image.physH);
+          refreshControls('dist');
+          setNote('imageNote', `${file.name} · ${img.naturalWidth}×${img.naturalHeight} 像素`);
           scheduleUpdate(true);
         };
         img.src = e.target.result;
@@ -966,9 +1350,9 @@
       const done = (obj) => {
         const root = normalizeImported(obj);
         setModelRoot(root, false);
-        el('modelNote').textContent = `${file.name} · 已自动居中并缩放到 200 mm`;
+        setNote('modelNote', `${file.name} · 已居中并缩放到 200 mm`);
       };
-      const fail = (err) => { el('modelNote').textContent = `加载失败：${String(err).slice(0, 120)}`; };
+      const fail = (err) => { setNote('modelNote', `加载失败：${String(err).slice(0, 120)}`); };
       if (name.endsWith('.obj')) {
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -993,24 +1377,33 @@
         reader.readAsArrayBuffer(file);
       }
     });
-
-    el('downloadObserved').addEventListener('click', () => {
-      const canvas = state.mode === 'image' ? el('imageCanvas') : el('modelCanvas');
-      download(canvas.toDataURL('image/png'), 'observed_view.png');
-    });
-    el('downloadPlacement').addEventListener('click', () => {
-      download(placementRenderer.domElement.toDataURL('image/png'), 'placement_3d.png');
-    });
-  }
-
-  function download(url, name) {
-    const a = document.createElement('a');
-    a.href = url; a.download = name; a.click();
   }
 
   /* ------------------------------------------------------------------ */
   /* Bootstrap                                                           */
   /* ------------------------------------------------------------------ */
+  function applyUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    const m = params.get('mode');
+    setMode(m === 'model' ? 'model' : m === 'dist' ? 'dist' : 'image');
+
+    // Legacy dist keys from README, plus any native key for the active mode.
+    const aliases = {
+      dw: ['dist', 'physW'], dh: ['dist', 'physH'], diameter: ['dist', 'diameter'],
+      df: ['dist', 'f'], da: ['dist', 'a'], dd: ['dist', 'D'], gain: ['dist', 'gain'],
+      focus: [state.mode, 'diopter'],
+    };
+    params.forEach((raw, key) => {
+      if (key === 'mode') return;
+      const alias = aliases[key];
+      const mode = alias ? alias[0] : state.mode;
+      const name = alias ? alias[1] : key;
+      if (!(name in state.params[mode])) return;
+      const v = parseFloat(raw);
+      if (isFinite(v)) setParam(name, v, mode);
+    });
+  }
+
   function boot() {
     const img = makeDefaultImage();
     img.onload = () => {
@@ -1020,25 +1413,7 @@
       initModelRender();
       setupUI();
       state.ready = true;
-      const params = new URLSearchParams(window.location.search);
-      const m = params.get('mode');
-      setMode(m === 'model' ? 'model' : m === 'dist' ? 'dist' : 'image');
-      const focusParam = parseFloat(params.get('focus'));
-      if (isFinite(focusParam)) {
-        el('focusDiopter').value = clamp(focusParam, 0.5, 12).toFixed(1);
-        el('focusDiopter').dispatchEvent(new Event('input'));
-      }
-      const distParams = {
-        dw: 'distPhysW', dh: 'distPhysH', diameter: 'distDiam',
-        df: 'distF', da: 'distA', dd: 'distD', gain: 'distGain',
-      };
-      Object.keys(distParams).forEach((key) => {
-        const v = parseFloat(params.get(key));
-        if (isFinite(v)) {
-          el(distParams[key]).value = v;
-          el(distParams[key]).dispatchEvent(new Event('input'));
-        }
-      });
+      applyUrlParams();
       updateAll();
     };
     img.src = img._src;
