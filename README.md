@@ -1,5 +1,7 @@
 # 薄透镜成像 + 眼睛调节网页模拟器
 
+**Live demo (GitHub Pages):** https://shyu216.dpdns.org/lens_lab/ （`https://shyu216.github.io/lens_lab/` 会自动跳转到此地址）
+
 新时间戳目录：`playground/20261210_lens_accommodation/`。一个纯前端页面，做两件事：
 
 1. **图像 + 薄透镜**：导入一张图片，设置焦距 f、半径 R、厚度 t、图片→透镜距离 a、观测点→图片距离 D，生成 3D 位置摆放图和观测位置看到的图像。
