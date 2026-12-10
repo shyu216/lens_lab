@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>薄透镜成像 + 眼睛调节模拟器</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>薄透镜成像 &amp; 眼睛调节模拟器</h1>
+    <p class="sub">Image / 3D model → thin lens → observer. 3D placement + retinal-view approximation.</p>
+  </div>
+  <div class="top-note">
+    <span class="dot"></span> 本地运行 · 无需外网 · 单位 mm
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="panel controls">
+    <div class="tabs">
+      <button class="tab active" id="tabImage">图像 + 薄透镜</button>
+      <button class="tab" id="tabModel">3D 模型 + 调焦</button>
+      <button class="tab" id="tabDist">畸变 &amp; 可视范围</button>
+    </div>
+
+    <section class="group" id="imageGroup">
+      <div class="group-title">1. 输入图片</div>
+      <label class="file-btn" for="imageFile">选择图片 (PNG/JPG)</label>
+      <input id="imageFile" type="file" accept="image/*" hidden>
+      <div class="note" id="imageNote">默认使用内置高对比测试图。</div>
+      <div class="row">
+        <label>图片物理宽度</label>
+        <input id="physW" type="range" min="40" max="200" step="1" value="100">
+        <span class="val" id="physWVal">100 mm</span>
+      </div>
+    </section>
+
+    <section class="group" id="modelGroup" hidden>
+      <div class="group-title">1. 输入 3D 模型</div>
+      <label class="file-btn" for="modelFile">选择模型 (.glb/.gltf/.obj)</label>
+      <input id="modelFile" type="file" accept=".glb,.gltf,.obj" hidden>
+      <div class="note" id="modelNote">默认显示内置三层深度演示场景。</div>
+      <div class="row">
+        <label>模型中心深度 z</label>
+        <input id="modelDepth" type="range" min="20" max="260" step="5" value="160">
+        <span class="val" id="modelDepthVal">160 mm</span>
+      </div>
+      <div class="row">
+        <label>使用外部薄透镜</label>
+        <input id="useLens" type="checkbox" checked>
+        <span class="val" id="useLensVal">on</span>
+      </div>
+      <div class="btn-row">
+        <button id="proceduralBtn" class="mini">恢复演示场景</button>
+        <button id="focusNear" class="mini">看近层</button>
+        <button id="focusMid" class="mini">看中层</button>
+        <button id="focusFar" class="mini">看远层</button>
+      </div>
+    </section>
+
+    <section class="group" id="distGroup" hidden>
+      <div class="group-title">1. 畸变 / 可视范围参数</div>
+      <div class="note">复用上方导入的图片。几何量单位 mm；眼睛按针孔在光轴上处理。</div>
+      <div class="row">
+        <label>图片物理宽度</label>
+        <input id="distPhysW" type="range" min="20" max="300" step="1" value="100">
+        <span class="val" id="distPhysWVal">100 mm</span>
+      </div>
+      <div class="row">
+        <label>图片物理高度</label>
+        <input id="distPhysH" type="range" min="10" max="300" step="1" value="67">
+        <span class="val" id="distPhysHVal">67 mm</span>
+      </div>
+      <div class="row">
+        <label>透镜直径 Ø</label>
+        <input id="distDiam" type="range" min="4" max="150" step="1" value="50">
+        <span class="val" id="distDiamVal">50 mm</span>
+      </div>
+      <div class="row">
+        <label>焦距 f</label>
+        <input id="distF" type="range" min="50" max="1000" step="5" value="450">
+        <span class="val" id="distFVal">450 mm</span>
+      </div>
+      <div class="row">
+        <label>图片→透镜 a</label>
+        <input id="distA" type="range" min="20" max="800" step="5" value="300">
+        <span class="val" id="distAVal">300 mm</span>
+      </div>
+      <div class="row">
+        <label>观测点→图片 D</label>
+        <input id="distD" type="range" min="60" max="1500" step="5" value="360">
+        <span class="val" id="distDVal">360 mm</span>
+      </div>
+      <div class="row">
+        <label>畸变显示放大</label>
+        <input id="distGain" type="range" min="1" max="10" step="1" value="1">
+        <span class="val" id="distGainVal">1× (真实)</span>
+      </div>
+      <div class="btn-row">
+        <button id="distSync" class="mini">同步主参数</button>
+        <button id="distDownloadWarp" class="mini">下载畸变图</button>
+        <button id="distDownloadMask" class="mini">下载可视范围图</button>
+      </div>
+      <div class="note" id="distNote">正弦条件模型：sinθ_in = y/f − sinφ，h = y − a·tanθ_in。gain&gt;1 仅放大形变用于观察，指标始终按 gain=1 计算。</div>
+    </section>
+
+    <section class="group">
+      <div class="group-title">2. 薄透镜参数</div>
+      <div class="row">
+        <label>焦距 f</label>
+        <input id="f" type="range" min="80" max="600" step="5" value="450">
+        <span class="val" id="fVal">450 mm</span>
+      </div>
+      <div class="row">
+        <label>透镜半径 R</label>
+        <input id="R" type="range" min="5" max="80" step="1" value="25">
+        <span class="val" id="RVal">25 mm</span>
+      </div>
+      <div class="row">
+        <label>透镜厚度 t</label>
+        <input id="t" type="range" min="1" max="20" step="1" value="6">
+        <span class="val" id="tVal">6 mm</span>
+      </div>
+      <div class="row">
+        <label>图片→透镜 a</label>
+        <input id="a" type="range" min="60" max="500" step="5" value="300">
+        <span class="val" id="aVal">300 mm</span>
+      </div>
+      <div class="row">
+        <label>观测点→图片 D</label>
+        <input id="D" type="range" min="90" max="1200" step="5" value="360">
+        <span class="val" id="DVal">360 mm</span>
+      </div>
+      <div class="row">
+        <label>无透镜 (f=∞)</label>
+        <input id="noLens" type="checkbox">
+        <span class="val" id="noLensVal">off</span>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-title">3. 眼睛 / 采样</div>
+      <div class="row">
+        <label>调节焦度</label>
+        <input id="focusDiopter" type="range" min="0.5" max="12" step="0.1" value="1.0">
+        <span class="val" id="focusDiopterVal">1.0 D / 1000 mm</span>
+      </div>
+      <div class="btn-row">
+        <button id="autoFocus" class="mini strong">自动对焦到像面</button>
+        <label class="checkline"><input id="sweep" type="checkbox"> 连续扫焦</label>
+      </div>
+      <div class="row">
+        <label>瞳孔半径</label>
+        <input id="pupil" type="range" min="0.5" max="4" step="0.1" value="2">
+        <span class="val" id="pupilVal">2.0 mm</span>
+      </div>
+      <div class="row">
+        <label>视野 FOV</label>
+        <input id="fov" type="range" min="20" max="80" step="1" value="40">
+        <span class="val" id="fovVal">40°</span>
+      </div>
+      <div class="row">
+        <label>瞳孔采样</label>
+        <select id="samples">
+          <option value="1">1 (针孔)</option>
+          <option value="5">5×5</option>
+          <option value="9" selected>9 点</option>
+          <option value="25">25 点</option>
+        </select>
+        <span class="val" id="samplesVal">9 点</span>
+      </div>
+    </section>
+
+    <section class="group actions">
+      <button id="downloadObserved" class="wide">下载观察图像 PNG</button>
+      <button id="downloadPlacement" class="wide ghost">下载 3D 摆放截图</button>
+    </section>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-head">
+      <div>
+        <span class="mode-pill" id="modePill">IMAGE MODE</span>
+        <strong id="modeTitle">图像 + 薄透镜</strong>
+      </div>
+      <div class="formula">1/f = 1/a + 1/b &nbsp;·&nbsp; M = −b/a</div>
+    </div>
+
+    <div class="views" id="mainViews">
+      <div class="view-card">
+        <div class="view-title">3D 位置摆放 <span>拖动旋转 · 滚轮缩放</span></div>
+        <canvas id="placementCanvas"></canvas>
+        <div class="caption" id="placementCaption"></div>
+      </div>
+      <div class="view-card">
+        <div class="view-title">观测位置看到的图像 <span id="observedTag">retinal view</span></div>
+        <canvas id="imageCanvas" width="640" height="400"></canvas>
+        <canvas id="modelCanvas" width="640" height="400" hidden></canvas>
+        <div class="caption" id="observedCaption"></div>
+      </div>
+    </div>
+
+    <div class="views" id="distViews" hidden>
+      <div class="view-card">
+        <div class="view-title">原图 + 可视范围 <span>实线=非近轴 · 虚线=近轴</span></div>
+        <canvas id="distSourceCanvas" width="640" height="400"></canvas>
+        <div class="caption" id="distSourceCaption"></div>
+      </div>
+      <div class="view-card">
+        <div class="view-title">观测位置的畸变图像 <span>反光线追迹 · 无调节模糊</span></div>
+        <canvas id="distWarpCanvas" width="640" height="400"></canvas>
+        <div class="caption" id="distWarpCaption"></div>
+      </div>
+    </div>
+
+    <div class="readout" id="readout"></div>
+    <div class="legend" id="mainLegend">
+      <span><i class="sw object"></i>物体 / 图片平面</span>
+      <span><i class="sw lens"></i>透镜</span>
+      <span><i class="sw image"></i>像面 (实像/虚像)</span>
+      <span><i class="sw focus"></i>眼睛当前调节焦平面</span>
+    </div>
+  </section>
+</main>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="vendor/OBJLoader.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
