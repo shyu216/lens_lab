@@ -20,6 +20,7 @@
   'use strict';
   const LL = window.LL;
   const { el, state, P, DEG, clamp, fmt, download } = LL;
+  let zoomPanel = null;
 
   const spec = {
     pill: '双目视差', title: '双目视差',
@@ -599,6 +600,24 @@
     state.bino = { root: null, placementClone: null };
     initRenderers();
     bindTopDrag();
+    zoomPanel = LL.zoomViews.create({
+      mount: 'zoomMount',
+      sources: [
+        {
+          source: 'binoLeftCanvas', zoom: 'binoLeftZoom', info: 'binoLeftZoomInfo',
+          title: '左眼 · 局部放大',
+          caption: '中央十字为该眼画面的放大中心；放大的是主图已显示像素（含倒像翻转），可直接比较离焦模糊。',
+        },
+        {
+          source: 'binoRightCanvas', zoom: 'binoRightZoom', info: 'binoRightZoomInfo',
+          title: '右眼 · 局部放大',
+          caption: '中央十字为该眼画面的放大中心；放大的是主图已显示像素（含倒像翻转），可直接比较离焦模糊。',
+        },
+      ],
+      title: '局部放大',
+      hint: '点击上方任一眼画面选择放大中心',
+      markerLabel: 'F',
+    });
     setRoot(buildDemoModel());
     LL.setNote('binNote', '内置多层靶标：近层文字卡、中层环面 + 文字卡、远层线框球 / 红柱 / 文字卡。表面为高频文字，离焦时模糊清晰可见。人眼默认瞳距 64 mm，无需导入模型。');
 
@@ -621,6 +640,7 @@
     const samples = LL.optics.pupilSamples(P().samples, P().pupil);
     renderEye(0, samples);
     renderEye(1, samples);
+    if (zoomPanel) zoomPanel.refresh();
     renderPlacement();
   }
 

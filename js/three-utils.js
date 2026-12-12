@@ -7,6 +7,9 @@
   const LL = window.LL;
   const { el, state, P, clamp } = LL;
   const gfx = {};
+  const DEG = Math.PI / 180;
+  // Charts are laid out in visual angle for this reference FOV; fov changes zoom.
+  const CHART_REF_TAN = Math.tan(20 * DEG);
 
   function makeLabel(text, color) {
     const c = document.createElement('canvas');
@@ -62,6 +65,58 @@
       g.font = 'bold 30px Consolas';
       g.fillText(r ? 'm n w x z' : 'a e o c v', 256, 470 + r * 26);
     }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  /* Snellen-style tumbling-E chart. Fine optotypes plus a grid give a strong
+   * high-frequency cue, so a small defocus is immediately visible. */
+  function makeEyeChartTexture(distanceMM) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 640;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f7f9fc'; g.fillRect(0, 0, 512, 640);
+    g.strokeStyle = 'rgba(38,54,77,0.18)'; g.lineWidth = 1;
+    for (let i = 0; i <= 512; i += 16) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 640); g.stroke();
+    }
+    for (let j = 0; j <= 640; j += 16) {
+      g.beginPath(); g.moveTo(0, j); g.lineTo(512, j); g.stroke();
+    }
+    g.strokeStyle = '#16283f'; g.lineWidth = 4; g.strokeRect(10, 10, 492, 620);
+    g.fillStyle = '#101b2b';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 150px Segoe UI'; g.fillText('E', 256, 108);
+
+    // Tumbling E rows, optotypes shrinking toward the bottom.
+    const rows = [
+      { size: 78, gap: 118, deg: [0, 90, 180, 270], y: 220 },
+      { size: 56, gap: 84, deg: [90, 180, 270, 0], y: 300 },
+      { size: 40, gap: 62, deg: [180, 270, 0, 90, 180], y: 366 },
+      { size: 29, gap: 46, deg: [270, 0, 90, 180, 270, 0], y: 422 },
+      { size: 22, gap: 36, deg: [0, 180, 90, 270, 0, 180, 90], y: 468 },
+    ];
+    rows.forEach((row) => {
+      const n = row.deg.length;
+      const x0 = 256 - (n - 1) * row.gap / 2;
+      row.deg.forEach((deg, i) => {
+        g.save();
+        g.translate(x0 + i * row.gap, row.y);
+        g.rotate(deg * DEG);
+        g.font = `bold ${row.size}px Segoe UI`;
+        g.fillText('E', 0, 0);
+        g.restore();
+      });
+    });
+
+    g.fillStyle = '#0d5f46';
+    g.font = 'bold 34px Consolas';
+    g.fillText(`${distanceMM} mm  /  ${(1000 / distanceMM).toFixed(2)} D`, 256, 545);
+    g.fillStyle = '#16283f';
+    g.font = 'bold 22px Consolas';
+    g.fillText('VISUAL ACUITY  ·  TUMBLING E', 256, 590);
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
     tex.anisotropy = 4;
@@ -127,7 +182,9 @@
     gfx.placementControls = new THREE.OrbitControls(gfx.placementCamera, canvas);
     gfx.placementControls.enableDamping = true;
     gfx.placementControls.dampingFactor = 0.08;
-    gfx.placementControls.target.set(0, 0, -100);
+    // Model mode spans 300–2000 mm from the eye; frame the middle of that range.
+    gfx.placementControls.target.set(0, 0,
+      state.mode === 'model' ? -(P('model').D || 2300) + 1000 : -((P() && P().a) || 300) * 0.5);
 
     const resize = () => {
       const w = canvas.clientWidth || 600, h = canvas.clientHeight || 380;
@@ -165,9 +222,10 @@
       const clone = state.model.root.clone(true);
       clone.traverse((o) => { o.userData.noDispose = true; });
       gfx.placementContent.add(clone);
-      const lab = makeLabel(p.proceduralName ? 'DEMO  60/160/260 mm' : `3D MODEL  z=-${p.depth}`,
-        '#62b6ff');
-      lab.position.set(0, 120, state.model.procedural ? -160 : -p.depth);
+      const lab = state.mode === 'model'
+        ? makeLabel('EYE CHARTS  300–2000 mm / 300 mm step', '#62b6ff')
+        : makeLabel(p.proceduralName ? 'DEMO MODEL' : `3D MODEL  z=-${p.depth}`, '#62b6ff');
+      lab.position.set(0, 160, state.mode === 'model' ? -p.D + 1000 : -p.depth);
       gfx.placementContent.add(lab);
     }
 
@@ -234,18 +292,19 @@
     }
 
     const zFocus = -p.D + opt.diopter;
+    const fw = state.mode === 'model' ? 900 : Math.max(physW, 220);
+    const fh = state.mode === 'model' ? 600 : Math.max(physH, 160);
     const fp = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.max(physW, 220), Math.max(physH, 160)),
+      new THREE.PlaneGeometry(fw, fh),
       new THREE.MeshBasicMaterial({ color: 0x57d6a3, transparent: true, opacity: 0.12,
         side: THREE.DoubleSide, depthWrite: false })
     );
     fp.position.z = zFocus;
     gfx.placementContent.add(fp);
     const fLab = makeLabel(`FOCUS ${opt.diopter.toFixed(0)} mm`, '#0d9265');
-    fLab.position.set(0, -Math.max(physH, 160) / 2 - 22, zFocus);
+    fLab.position.set(0, -fh / 2 - 22, zFocus);
     gfx.placementContent.add(fLab);
 
-    gfx.placementControls.target.set(0, 0, -p.a * 0.5);
     renderPlacement();
   }
 
@@ -325,10 +384,12 @@
     const beta = isFinite(f) ? 1 - e / f : 1;
     const denConst = beta * a + e;
     const delta = beta * (1 - df / e) + df / e;
+    // FOV must scale the angular mapping, otherwise the slider is inert.
+    const k = mode === 'model' ? CHART_REF_TAN / Math.tan((p.fov || 40) * DEG / 2) : 1;
     const m = new THREE.Matrix4();
     m.set(
-      df, 0, delta * px, px * (delta * a + e - df),
-      0, df, delta * py, py * (delta * a + e - df),
+      k * df, 0, k * delta * px, k * px * (delta * a + e - df),
+      0, k * df, k * delta * py, k * py * (delta * a + e - df),
       0, 0, 1, 0,
       0, 0, beta * df, denConst * df
     );
@@ -428,7 +489,7 @@
   }
 
   Object.assign(gfx, {
-    makeLabel, makeLine, makeDetailTexture, clearGroup, startOrbitLoop, initPlacementIfPresent, buildPlacement, renderPlacement,
+    makeLabel, makeLine, makeDetailTexture, makeEyeChartTexture, clearGroup, startOrbitLoop, initPlacementIfPresent, buildPlacement, renderPlacement,
     initModelRenderIfPresent, setModelRoot, normalizeImported, projectionMatrix,
     renderModelObserved, loadImageFile, loadModelFile,
   });

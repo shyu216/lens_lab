@@ -24,7 +24,7 @@
     locks: {},
     notes: {
       imageNote: '内置测试图：棋盘 + 色块 + 圆环，可替换为 PNG / JPG。',
-      modelNote: '内置三层高频文字靶标，人眼晶状体默认，无需导入模型。',
+      modelNote: '7 张视力表距眼 300–2000 mm，每 30 cm 一张；人眼晶状体默认，无需导入模型。',
       distImageNote: '内置测试图，可导入 PNG / JPG 替换。',
       binNote: '内置多层高频文字靶标，人眼默认瞳距 64 mm，无需导入模型。',
     },
@@ -332,12 +332,19 @@
     const node = el('readout');
     if (!node) return;
     node.innerHTML = eyeMode
-      ? cell('晶状体屈光力', `${LL.P().diopter.toFixed(1)} D`) +
-        cell('晶状体质 / 焦距', '≈19 D / ∞（无外部透镜）') +
+      ? cell('等效调节屈光力 P', `${LL.P().diopter.toFixed(2)} D`) +
+        cell('成像模型', '无外部透镜 · β = 1') +
         cell('焦平面距离 d_f', `${fmt(opt.diopter, 0)} mm`) +
         cell('人眼瞳孔半径', `${fmt(LL.P().pupil, 1)} mm`) +
         cell('观察方式', kindMap[opt.kind]) +
-        cell('眼到物面距离 D', `${fmt(opt.D, 0)} mm`)
+        cell('眼到物面距离 D', `${fmt(opt.D, 0)} mm`) +
+        (function () {
+          const mod = LL.modes.model;
+          if (!mod || !mod.nearestChart) return '';
+          const near = mod.nearestChart(LL.P().diopter);
+          return cell('当前对焦视标 / ΔP',
+            `${near.s} mm / ${near.dP.toFixed(2)} D`, near.dP <= 0.15 ? '' : 'warn');
+        }())
       : cell('焦距 f', fTxt) +
         cell('像距 b', bTxt) +
         cell('横向放大率 M', mTxt) +
@@ -354,8 +361,10 @@
       cap.innerHTML =
         `物面在 z=0，透镜 z=−${fmt(opt.a)} mm，眼 z=−${fmt(opt.D)} mm。橙色为像面（${kindMap[opt.kind]}），绿色为当前焦平面。`;
     } else {
-      cap.innerHTML =
-        `内置三层高频文字靶标位于 z=−60 / −160 / −260 mm；晶状体位于人眼前，眼 z=−${fmt(opt.D)} mm。绿色为当前焦平面。`;
+      const charts = LL.modes.model && LL.modes.model.chartDistances;
+      cap.innerHTML = charts
+        ? `7 张视力表距眼 ${charts.join(' / ')} mm（每 30 cm 一张）；晶状体位于人眼前，眼 z=−${fmt(opt.D)} mm。绿色为当前焦平面。`
+        : `内置文字靶标位于物面附近；晶状体位于人眼前，眼 z=−${fmt(opt.D)} mm。绿色为当前焦平面。`;
     }
   }
 

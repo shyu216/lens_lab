@@ -4,6 +4,7 @@
   const LL = window.LL;
   const { el, state, P, DEG, download } = LL;
   const { computeOptics, pupilSamples, sampleSource } = LL.optics;
+  let zoomPanel = null;
 
   const spec = {
     pill: '薄透镜成像', title: '薄透镜成像',
@@ -129,6 +130,16 @@
   }
 
   function setup() {
+    zoomPanel = LL.zoomViews.create({
+      mount: 'zoomMount',
+      sources: [{
+        source: 'imageCanvas', zoom: 'imageZoom', info: 'imageZoomInfo',
+        title: '观察视图 · 局部放大',
+        caption: '放大的是眼睛已看到的像素（含倒像与离焦模糊）；中央十字为点击选定的中心。',
+      }],
+      title: '局部放大',
+      hint: '点击上方观察视图选择放大中心',
+    });
     el('autoFocus').addEventListener('click', () => {
       const o = computeOptics();
       if (o.apparent > 10 && o.apparent < 1250) {
@@ -159,6 +170,7 @@
     LL.updateReadout(opt);
     LL.gfx.buildPlacement(opt);
     renderObservedImage(opt);
+    if (zoomPanel) zoomPanel.refresh();
   }
 
   LL.modes.image = { spec, defaults, locks: { mag: false, eye: false }, constrain, onParam, setup, render };

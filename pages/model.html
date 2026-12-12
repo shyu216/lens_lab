@@ -6,6 +6,7 @@
 <title>单目调节 Accommodation · 透镜模拟器</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../css/zoom.css">
 </head>
 <body data-mode="model">
 <header class="topbar">
@@ -35,7 +36,7 @@
       <div class="formula" id="formula"></div>
     </div>
 
-    <p class="tips"><strong>操作提示</strong>：内置三层高频文字靶标位于近 60 mm、中 160 mm、远 260 mm，使用人眼晶状体默认值。点快速对焦按钮，清晰层依次切换，其余层的文字会因离焦而明显糊掉。</p>
+    <p class="tips"><strong>操作提示</strong>：7 张 Tumbling E 视力表位于距眼 300 / 600 / 900 / 1200 / 1500 / 1800 / 2000 mm（每 30 cm 一张），且彼此错开视角，可同屏比较。点距离按钮逐档对焦；人眼景深约 0.3 D，焦平面附近 ΔP ≤ 0.15 D 的视标仍清晰，其余明显糊掉。点击投影视图可选放大中心，在下方局部放大视图里细看视标边缘；用 − / + 调倍率。</p>
 
     <div class="views" id="mainViews">
       <div class="view-card">
@@ -45,14 +46,16 @@
       </div>
       <div class="view-card">
         <div class="view-title">眼睛看到的图像 <span>投影视图</span></div>
-        <canvas id="modelCanvas" width="640" height="400"></canvas>
+        <canvas id="modelCanvas" width="768" height="480"></canvas>
         <div class="caption" id="observedCaption"></div>
       </div>
     </div>
 
+    <div id="zoomMount" class="zoom-mount"></div>
+
     <div class="readout" id="readout"></div>
     <div class="legend">
-      <span><i class="sw object"></i>三层文字靶标</span>
+      <span><i class="sw object"></i>7 张视力表</span>
       <span><i class="sw lens"></i>晶状体（人眼默认）</span>
       <span><i class="sw focus"></i>当前焦平面</span>
     </div>
@@ -63,8 +66,9 @@
         <section class="guide-sec">
           <h3>快速上手</h3>
           <ol class="steps">
-            <li>内置三层靶标位于 z = −60 / −160 / −260 mm，表面是高频文字视标。点「对焦近层 / 中层 / 远层」观察清晰度依次切换。</li>
-            <li>调节「晶状体屈光力 P」改变焦平面 d_f = 1000/P；焦平面对准哪一层，该层文字就最锐利。</li>
+            <li>7 张视力表按距眼 300–2000 mm、每 30 cm 一张排布，并错开视角，因此可在一幅画面里同时看到全部视标。</li>
+            <li>点距离按钮（300 / 600 / … / 2000 mm）或调节「晶状体屈光力 P」改变焦平面 d_f = 1000/P，观察哪张视标变锐利。</li>
+            <li>对照读数里的 ΔP：人眼景深约 0.3 D，ΔP ≤ 0.15 D 的视标仍清晰；远处的视标屈光度间隔变小，这也是人眼难以分辨远距深度的原因。</li>
             <li>默认按人眼晶状体建模（无外部透镜，β = 1），瞳孔半径默认 2 mm。</li>
           </ol>
         </section>
@@ -73,8 +77,8 @@
           <div class="formula-grid">
             <div class="formula-card"><h4>投影矩阵参数</h4><code>β = 1 − e/f</code><code>δ = β(1 − d_f/e) + d_f/e</code>
               <p>对每个瞳孔采样点用不同投影矩阵各渲染一次再求平均；焦平面上的点对采样收敛，因此变锐。</p></div>
-            <div class="formula-card"><h4>焦平面</h4><code>d_f = 1000 / P</code>
-              <p>屈光度 3.3 / 5.0 / 10.0 D 分别对应约 300 / 200 / 100 mm 焦深范围。</p></div>
+            <div class="formula-card"><h4>焦平面与景深</h4><code>d_f = 1000 / P</code><code>ΔP = |1000/s − P|</code>
+              <p>300 / 1200 / 2000 mm 对应 3.33 / 0.83 / 0.50 D。人眼景深约 0.3 D，故只有 ΔP 小的视标显得锐利。</p></div>
           </div>
         </section>
       </div>
@@ -89,6 +93,7 @@
 <script src="../js/core.js"></script>
 <script src="../js/optics.js"></script>
 <script src="../js/three-utils.js"></script>
+<script src="../js/zoom-views.js"></script>
 <script src="../js/modes/model.js"></script>
 <script src="../app.js"></script>
 </body>

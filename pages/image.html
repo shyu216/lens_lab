@@ -6,6 +6,7 @@
 <title>薄透镜成像 · 透镜模拟器</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../css/zoom.css">
 </head>
 <body data-mode="image">
 <header class="topbar">
@@ -36,7 +37,7 @@
       <div class="formula" id="formula"></div>
     </div>
 
-    <p class="tips"><strong>操作提示</strong>：拖滑块或直接键入数值；勾选「联动锁定」让同组参数按比例 / 差值一起变化。参数跨页保存在本机浏览器。</p>
+    <p class="tips"><strong>操作提示</strong>：拖滑块或直接键入数值；勾选「联动锁定」让同组参数按比例 / 差值一起变化。点击「眼睛看到的图像」可选放大中心，在下方局部放大视图里比较焦内 / 焦外细节；用 − / + 调倍率。参数跨页保存在本机浏览器。</p>
 
     <div class="views" id="mainViews">
       <div class="view-card">
@@ -50,6 +51,8 @@
         <div class="caption" id="observedCaption"></div>
       </div>
     </div>
+
+    <div id="zoomMount" class="zoom-mount"></div>
 
     <div class="readout" id="readout"></div>
     <div class="legend">
@@ -107,6 +110,7 @@
 <script src="../js/core.js"></script>
 <script src="../js/optics.js"></script>
 <script src="../js/three-utils.js"></script>
+<script src="../js/zoom-views.js"></script>
 <script src="../js/modes/image.js"></script>
 <script src="../app.js"></script>
 </body>
