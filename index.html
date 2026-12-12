@@ -3,186 +3,114 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>薄透镜成像 + 眼睛调节模拟器</title>
+<title>透镜 / 眼睛光学模拟器 · 模式导航</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="css/router.css">
 </head>
-<body>
+<body class="router">
 <header class="topbar">
   <div>
     <h1>薄透镜成像 &amp; 眼睛调节模拟器</h1>
-    <p class="sub">物体 / 模型 → 薄透镜 → 眼睛。可切换三种场景：2D 成像、3D 调节、畸变与可视范围。</p>
+    <p class="sub">图像 · 3D 调节 · 畸变 · 双眼对焦 —— 每个模式独立成页，参数跨页保留。</p>
   </div>
-  <div class="top-note">
-    <span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm
-  </div>
+  <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
 </header>
 
-<main class="layout">
-  <aside class="panel controls">
-    <div class="tabs" role="tablist">
-      <button class="tab active" id="tabImage" role="tab">图像模式</button>
-      <button class="tab" id="tabModel" role="tab">3D 模式</button>
-      <button class="tab" id="tabDist" role="tab">畸变模式</button>
+<main class="home">
+  <div class="home-head">
+    <h2>选择一个模式</h2>
+    <p>四个模拟器共用一套薄透镜与控制组件，但各自拥有独立的参数空间。设置会自动保存到本机浏览器。</p>
+  </div>
+
+  <div class="mode-grid">
+    <a class="mode-card" href="pages/image.html">
+      <div class="thumb"><img src="preview_image_mode.png" alt="图像模式预览"></div>
+      <div class="card-body">
+        <span class="card-tag">01 · 2D 光线追迹</span>
+        <h3>图像 + 薄透镜</h3>
+        <p>导入图片，设定焦距 / 孔径 / 物距，CPU 反向追迹瞳孔采样，观察倒像、放大率与离焦模糊。</p>
+        <span class="card-link">进入图像模式 →</span>
+      </div>
+    </a>
+
+    <a class="mode-card" href="pages/model.html">
+      <div class="thumb"><img src="preview_model_mode.png" alt="3D 模式预览"></div>
+      <div class="card-body">
+        <span class="card-tag">02 · GPU 自定义投影</span>
+        <h3>3D 模型 + 眼睛调节</h3>
+        <p>导入 glb / gltf / obj，切换对焦深度，看不同深度层随 accommodation 依次变清晰。</p>
+        <span class="card-link">进入 3D 模式 →</span>
+      </div>
+    </a>
+
+    <a class="mode-card" href="pages/dist.html">
+      <div class="thumb"><img src="preview_dist_mode.png" alt="畸变模式预览"></div>
+      <div class="card-body">
+        <span class="card-tag">03 · 非近轴反追迹</span>
+        <h3>畸变 &amp; 可视范围</h3>
+        <p>用 Abbe 正弦条件计算透镜口径裁切、桶形 / 枕形畸变与可视物面半径；此模式不含离焦模糊。</p>
+        <span class="card-link">进入畸变模式 →</span>
+      </div>
+    </a>
+
+    <a class="mode-card card-new" href="pages/binocular.html">
+      <div class="thumb">
+        <svg viewBox="0 0 480 300" role="img" aria-label="双眼对焦模式示意：两条视线汇聚到对焦点">
+          <defs>
+            <linearGradient id="binoBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#eaf2fd"/><stop offset="1" stop-color="#f7fafc"/>
+            </linearGradient>
+          </defs>
+          <rect width="480" height="300" fill="url(#binoBg)"/>
+          <g stroke="#d5e0ee" stroke-width="1">
+            <path d="M0 60H480M0 120H480M0 180H480M0 240H480"/>
+            <path d="M120 0V300M240 0V300M360 0V300"/>
+          </g>
+          <ellipse cx="240" cy="70" rx="62" ry="50" fill="#d9e6f7" stroke="#9db0c7" stroke-width="2"/>
+          <circle cx="208" cy="70" r="9" fill="#2b9bd6"/>
+          <circle cx="272" cy="70" r="9" fill="#ef8b55"/>
+          <path d="M208 70 L240 216 M272 70 L240 216" stroke-width="2" fill="none"
+                stroke="#2b9bd6" stroke-dasharray="7 5"/>
+          <path d="M272 70 L240 216" stroke="#ef8b55" stroke-width="2" fill="none" stroke-dasharray="7 5"/>
+          <path d="M150 216 L330 216" stroke="#0d9265" stroke-width="2" stroke-dasharray="6 4"/>
+          <path d="M240 186 L240 246" stroke="#0d9265" stroke-width="2"/>
+          <circle cx="240" cy="216" r="10" fill="#28c98a" stroke="#0d9265" stroke-width="2"/>
+          <text x="256" y="205" fill="#0d9265" font-family="Consolas" font-size="13">F</text>
+          <text x="20" y="286" fill="#64748b" font-family="Consolas" font-size="12">IPD 64 mm · PARALLAX + DEFOCUS</text>
+        </svg>
+      </div>
+      <div class="card-body">
+        <span class="card-tag tag-new">04 · NEW 双眼视差</span>
+        <h3>双眼对焦与视差</h3>
+        <p>导入 3D 模型，在俯视图拖动对焦点自动生成双眼视线与焦平面；左右眼画面带正确离焦与视差，可调瞳距和物体变换。</p>
+        <span class="card-link">进入双眼模式 →</span>
+      </div>
+    </a>
+  </div>
+
+  <section class="home-foot">
+    <div>
+      <strong>仓库结构</strong>
+      <p><code>index.html</code> 路由主页 → <code>pages/*.html</code> 四个模式页；共用 <code>js/core.js</code>、<code>js/optics.js</code>、<code>js/three-utils.js</code>，模式逻辑在 <code>js/modes/</code>。所有脚本为普通 script，双击 HTML 也能离线运行。</p>
     </div>
-
-    <!-- Control rows are generated from the SPEC table in app.js. -->
-    <div id="controlsRoot"></div>
-
-    <!-- Hidden file inputs are triggered by the generated file-picker buttons. -->
-    <input id="imageFile" type="file" accept="image/*" hidden>
-    <input id="modelFile" type="file" accept=".glb,.gltf,.obj" hidden>
-
-    <section class="group actions">
-      <button id="downloadObserved" class="wide">下载观察视图 PNG</button>
-      <button id="downloadPlacement" class="wide ghost">下载 3D 摆放视图 PNG</button>
-    </section>
-  </aside>
-
-  <section class="stage">
-    <div class="stage-head">
-      <div>
-        <span class="mode-pill" id="modePill">图像模式</span>
-        <strong id="modeTitle">图像 + 薄透镜</strong>
-        <p class="mode-intro" id="modeIntro"></p>
-      </div>
-      <div class="formula" id="formula">1/f = 1/a + 1/b &nbsp;·&nbsp; M = −b/a</div>
+    <div>
+      <strong>兼容旧链接</strong>
+      <p><code>index.html?mode=model&amp;focus=5</code> 会自动跳转到 <code>pages/model.html?focus=5</code>；畸变模式的 <code>diameter / gain / dw…</code> 参数键仍然有效。</p>
     </div>
-
-    <p class="tips">
-      <strong>操作提示</strong>：拖动滑块或直接输入数值；勾选「联动锁定」让同组参数按比例或差值一起变化；三个模式的参数独立保存。
-      完整说明见下方「使用指南 · 符号约定 · 公式速查」。
-    </p>
-
-    <div class="views" id="mainViews">
-      <div class="view-card">
-        <div class="view-title">3D 光路摆放 <span>左键拖动旋转 · 滚轮缩放</span></div>
-        <canvas id="placementCanvas"></canvas>
-        <div class="caption" id="placementCaption"></div>
-      </div>
-      <div class="view-card">
-        <div class="view-title">眼睛看到的图像 <span id="observedTag">观察视图</span></div>
-        <canvas id="imageCanvas" width="640" height="400"></canvas>
-        <canvas id="modelCanvas" width="640" height="400" hidden></canvas>
-        <div class="caption" id="observedCaption"></div>
-      </div>
-    </div>
-
-    <div class="views" id="distViews" hidden>
-      <div class="view-card">
-        <div class="view-title">源图 + 可视范围 <span>绿实线：非近轴 · 绿虚线：近轴</span></div>
-        <canvas id="distSourceCanvas" width="640" height="400"></canvas>
-        <div class="caption" id="distSourceCaption"></div>
-      </div>
-      <div class="view-card">
-        <div class="view-title">畸变后的观察视图 <span>反追迹 · 无离焦模糊</span></div>
-        <canvas id="distWarpCanvas" width="640" height="400"></canvas>
-        <div class="caption" id="distWarpCaption"></div>
-      </div>
-    </div>
-
-    <div class="readout" id="readout"></div>
-    <div class="legend" id="mainLegend">
-      <span><i class="sw object"></i>物面（图片 / 物体）</span>
-      <span><i class="sw lens"></i>透镜</span>
-      <span><i class="sw image"></i>像面（实像 / 虚像）</span>
-      <span><i class="sw focus"></i>眼睛当前焦平面</span>
-    </div>
-
-    <details class="guide" id="guide">
-      <summary>使用指南 · 符号约定 · 公式速查（点击展开）</summary>
-      <div class="guide-body">
-        <section class="guide-sec">
-          <h3>一、快速上手</h3>
-          <ol class="steps">
-            <li><strong>图像模式</strong>：使用内置测试图，或点「选择图片」导入 PNG / JPG → 设定「物面宽度 W」→ 调 f / a / D 摆好透镜与眼睛 → 拖「屈光度 P」或点「一键对焦到像面」观察清晰度。左侧 3D 图可旋转查看光路。</li>
-            <li><strong>3D 模式</strong>：内置演示场景有近 60 mm、中 160 mm、远 260 mm 三层，点「对焦近层 / 中层 / 远层」可看到清晰层依次切换。也可导入 .glb / .gltf / .obj，再用「模型深度」指定它到物面的距离。</li>
-            <li><strong>畸变模式</strong>：点「从图像模式复制参数」带入 f / a / D / 口径 → 缩小「透镜直径 Ø」可看到圆形裁切 → 调 gain 放大形变便于观察（读数不变）。此模式不含离焦模糊。</li>
-            <li><strong>通用操作</strong>：每个数值既可拖动滑块，也可直接键入精确值（回车或失焦生效）。把鼠标停在参数名上可看说明。勾选「联动锁定」后，同组参数按比例或差值协同调整，选中组的参数行会高亮。</li>
-          </ol>
-        </section>
-
-        <section class="guide-sec">
-          <h3>二、符号约定</h3>
-          <p>所有长度单位均为 mm；只有屈光度 P 的单位是 D（Diopter，屈光度）。注意区分：<em>观察距离 D 是长度，不是屈光度单位</em>。</p>
-          <table class="symbols">
-            <thead><tr><th>符号</th><th>含义</th><th>单位</th></tr></thead>
-            <tbody>
-              <tr><td>W / H</td><td>物面（图片）的宽度 / 高度</td><td>mm</td></tr>
-              <tr><td>a</td><td>物距：物面 → 透镜</td><td>mm</td></tr>
-              <tr><td>D</td><td>观察距离：物面 → 眼睛（长度）</td><td>mm</td></tr>
-              <tr><td>e</td><td>眼到透镜的距离 = D − a</td><td>mm</td></tr>
-              <tr><td>f</td><td>薄透镜焦距</td><td>mm</td></tr>
-              <tr><td>R / Ø</td><td>透镜半径 / 直径，Ø = 2R</td><td>mm</td></tr>
-              <tr><td>t</td><td>透镜厚度（仅影响 3D 摆放显示）</td><td>mm</td></tr>
-              <tr><td>P</td><td>眼睛屈光度（调节力）</td><td>D</td></tr>
-              <tr><td>d_f</td><td>眼睛焦平面距离 = 1000 / P</td><td>mm</td></tr>
-              <tr><td>b / M</td><td>像距 / 横向放大率</td><td>mm / ×</td></tr>
-              <tr><td>gain</td><td>形变显示放大倍率（不影响读数）</td><td>×</td></tr>
-            </tbody>
-          </table>
-        </section>
-
-        <section class="guide-sec">
-          <h3>三、公式速查</h3>
-          <div class="formula-grid">
-            <div class="formula-card">
-              <h4>薄透镜成像（图像 / 3D 模式）</h4>
-              <code>1/f = 1/a + 1/b</code>
-              <code>b = f·a / (a − f)</code>
-              <code>M = −b/a</code>
-              <p>b &gt; 0 为实像，b &lt; 0 为虚像；a = f 时像在无穷远。横向放大率 M 的正负表示正立 / 倒立。</p>
-            </div>
-            <div class="formula-card">
-              <h4>眼睛调节与离焦</h4>
-              <code>d_f = 1000 / P</code>
-              <p>屈光度 P = 1（单位 D）对应焦平面 1000 mm。图像模式的「眼端视图」对瞳孔内多个采样点反向追迹并求平均：焦平面落在像面上时最清晰，偏离时产生离焦模糊。</p>
-              <code>R ≥ e·tan(FOV/2)</code>
-              <p>满足此式时视野不被透镜口径裁切；否则画面边缘发暗或缺失。</p>
-            </div>
-            <div class="formula-card">
-              <h4>3D 模式的自定义投影</h4>
-              <code>β = 1 − e/f</code>
-              <code>δ = β(1 − d_f/e) + d_f/e</code>
-              <p>对每个瞳孔采样点用不同的投影矩阵渲染一次再求平均；焦平面上的点对所有采样收敛，因此变锐。</p>
-            </div>
-            <div class="formula-card">
-              <h4>畸变与可视范围（畸变模式）</h4>
-              <code>y = e·r, &nbsp; sinφ = r/√(1+r²)</code>
-              <code>sinθ = y/f − sinφ</code>
-              <code>h = y − a·tanθ</code>
-              <code>h_par = r·e·(1 + a/e − a/f)</code>
-              <p>r 为视网膜方向的正切值，r_max = R/e 对应透镜口径。边缘畸变率 = (h_max − h_par_max) / h_par_max：负值桶形（边缘压缩），正值枕形。</p>
-            </div>
-          </div>
-        </section>
-
-        <section class="guide-sec">
-          <h3>四、常见问题</h3>
-          <dl class="faq">
-            <dt>图像为什么模糊？</dt>
-            <dd>眼睛焦平面 d_f 与像面不重合。点「一键对焦到像面」，或调 P 使 d_f 等于读数里的「眼到像面距离」。</dd>
-            <dt>画面边缘为什么发暗或被切掉？</dt>
-            <dd>透镜口径不足。增大 R（畸变模式为 Ø），或减小 FOV / a；判据是 R ≥ e·tan(FOV/2)。</dd>
-            <dt>畸变模式为什么没有模糊？</dt>
-            <dd>该模式把眼睛当作光轴上的针孔，只做几何反追迹；屈光度采样只在图像和 3D 模式生效。</dd>
-            <dt>为什么切换模式参数不跟着变？</dt>
-            <dd>三种模式故意独立保存参数。畸变模式可点「从图像模式复制参数」带入常用几何量。</dd>
-            <dt>25 点采样和 5×5 网格有什么区别？</dt>
-            <dd>5×5 是规则网格（只保留圆内点，约 21 个），25 点是 Vogel 圆盘均匀布点（正好 25 个）。采样越多，离焦越平滑但计算越慢。</dd>
-            <dt>gain 会改变测量值吗？</dt>
-            <dd>不会。gain 只放大画面上的形变便于观察，所有读数始终按 gain = 1 计算。</dd>
-          </dl>
-        </section>
-      </div>
-    </details>
   </section>
 </main>
 
-<script src="vendor/three.min.js"></script>
-<script src="vendor/OrbitControls.js"></script>
-<script src="vendor/OBJLoader.js"></script>
-<script src="vendor/GLTFLoader.js"></script>
-<script src="app.js"></script>
+<script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var mode = params.get('mode');
+    var valid = { image: 1, model: 1, dist: 1, binocular: 1 };
+    if (!mode || !valid[mode]) return;
+    params.delete('mode');
+    var rest = params.toString();
+    location.replace('pages/' + mode + '.html' + (rest ? '?' + rest : ''));
+  })();
+</script>
 </body>
 </html>

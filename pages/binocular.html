@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双眼对焦与视差 · 透镜模拟器</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="../css/binocular.css">
+</head>
+<body data-mode="binocular">
+<header class="topbar">
+  <div>
+    <h1>双眼对焦与视差</h1>
+    <p class="sub"><a href="../index.html">← 模式导航</a> · 3D 模型导入 / 可拖动对焦点 / 离焦 + 双目视差</p>
+  </div>
+  <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
+</header>
+
+<main class="layout bino-layout">
+  <aside class="panel controls">
+    <div id="controlsRoot"></div>
+    <input id="binModelFile" type="file" accept=".glb,.gltf,.obj" hidden>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-head">
+      <div>
+        <span class="mode-pill" id="modePill">双眼对焦模式</span>
+        <strong id="modeTitle">双眼视差 + 离焦</strong>
+        <p class="mode-intro" id="modeIntro"></p>
+      </div>
+      <div class="formula" id="formula"></div>
+    </div>
+
+    <p class="tips"><strong>操作提示</strong>：在左下俯视图里<strong>拖动绿色对焦点</strong>即可得到左右眼视线与焦平面线；右图会用多瞳孔采样把离焦深度模糊掉，而两只眼的站位差产生视差。瞳距默认 64 mm，可调。</p>
+
+    <div class="bino-grid">
+      <div class="bino-column bino-left">
+        <div class="view-card">
+          <div class="view-title">3D 摆放：模型 / 双眼 / 视线 <span>左键旋转 · 滚轮缩放</span></div>
+          <canvas id="binoPlacementCanvas"></canvas>
+          <div class="caption">蓝色 = 左眼与其视线 / 焦平面，橙色 = 右眼与其视线 / 焦平面，绿色球 = 对焦点。</div>
+        </div>
+        <div class="view-card">
+          <div class="view-title">人体俯视 · 拖动对焦点 <span>横轴 X / 纵轴深度（mm）</span></div>
+          <canvas id="binoTopCanvas" width="620" height="430"></canvas>
+          <div class="caption">绿色圆点可拖动；虚线为双眼到对焦点的视线，短实线为各自的焦平面线。虚线矩形是模型包围盒投影。</div>
+        </div>
+      </div>
+
+      <div class="bino-column bino-right">
+        <div class="readout compact" id="binoReadout"></div>
+        <div class="eye-pair">
+          <div class="view-card eye-card">
+            <div class="view-title">左眼看见的画面 <span><i class="eye-dot left"></i> LEFT</span></div>
+            <canvas id="binoLeftCanvas" width="480" height="320"></canvas>
+            <div class="caption" id="binoLeftCaption"></div>
+          </div>
+          <div class="view-card eye-card">
+            <div class="view-title">右眼看见的画面 <span><i class="eye-dot right"></i> RIGHT</span></div>
+            <canvas id="binoRightCanvas" width="480" height="320"></canvas>
+            <div class="caption" id="binoRightCaption"></div>
+          </div>
+        </div>
+        <div class="bino-note">
+          <strong>读图要点</strong>：模型深度等于对焦点深度时最锐；比焦点近 / 远的层会按瞳孔采样产生模糊圆。
+          两眼画面里同一物体的横向位置不同，就是双目视差；视差随 IPD 增大而增大。
+        </div>
+      </div>
+    </div>
+
+    <details class="guide">
+      <summary>物理模型 · 公式速查（点击展开）</summary>
+      <div class="guide-body">
+        <section class="guide-sec">
+          <h3>坐标系</h3>
+          <p>x 向右、y 向上、−z 为注视方向。左眼位于 (−IPD/2, 0, 0)，右眼位于 (+IPD/2, 0, 0)；对焦点 F = (focusX, focusY, −focusZ)；模型中心在 (tx, ty, −tz)，可独立旋转与缩放。</p>
+        </section>
+        <section class="guide-sec">
+          <div class="formula-grid">
+            <div class="formula-card"><h4>离焦投影（每只眼）</h4>
+              <code>u = X/s + p·(1/d_f − 1/s)</code>
+              <p>s 是场景点在眼坐标里的深度，p 是瞳孔采样点的横向偏移，d_f 是该眼到对焦点的距离。s = d_f 时所有采样的 u 相同 → 锐利；否则发散 → 模糊圆。对所有采样求平均得到平滑 PSF。</p></div>
+            <div class="formula-card"><h4>汇聚与视差</h4>
+              <code>IPD = 64 mm（默认，可调）</code>
+              <code>汇聚角 = 2·atan((IPD/2)/focusZ)</code>
+              <p>两眼各自朝向 F，因此 F 落在两幅画面的中心；深度 ≠ focusZ 的物体在两幅画面中出现横向位移差。</p></div>
+            <div class="formula-card"><h4>倒像翻转</h4>
+              <p>眼睛晶状体在视网膜上成倒像，所以默认把渲染结果旋转 180° 显示；关闭开关即可看正立画面。这只是显示选项，不改变任何几何量。</p></div>
+          </div>
+        </section>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script src="../vendor/three.min.js"></script>
+<script src="../vendor/OrbitControls.js"></script>
+<script src="../vendor/OBJLoader.js"></script>
+<script src="../vendor/GLTFLoader.js"></script>
+<script src="../js/core.js"></script>
+<script src="../js/optics.js"></script>
+<script src="../js/three-utils.js"></script>
+<script src="../js/modes/binocular.js"></script>
+<script src="../app.js"></script>
+</body>
+</html>

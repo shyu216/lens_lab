@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 模型 + 眼睛调节 · 透镜模拟器</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body data-mode="model">
+<header class="topbar">
+  <div>
+    <h1>3D 模型 + 眼睛调节</h1>
+    <p class="sub"><a href="../index.html">← 模式导航</a> · GPU 自定义投影 / 多层 accommodation 线索</p>
+  </div>
+  <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
+</header>
+
+<main class="layout">
+  <aside class="panel controls">
+    <div id="controlsRoot"></div>
+    <input id="modelFile" type="file" accept=".glb,.gltf,.obj" hidden>
+    <section class="group actions">
+      <button id="downloadObserved" class="wide">下载投影视图 PNG</button>
+      <button id="downloadPlacement" class="wide ghost">下载 3D 摆放视图 PNG</button>
+    </section>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-head">
+      <div>
+        <span class="mode-pill" id="modePill">3D 模式</span>
+        <strong id="modeTitle">3D 模型 + 眼睛调节</strong>
+        <p class="mode-intro" id="modeIntro"></p>
+      </div>
+      <div class="formula" id="formula"></div>
+    </div>
+
+    <p class="tips"><strong>操作提示</strong>：内置演示场景有近 60 mm、中 160 mm、远 260 mm 三层，点快速对焦按钮可看到清晰层依次切换；也可导入 .glb / .gltf / .obj。</p>
+
+    <div class="views" id="mainViews">
+      <div class="view-card">
+        <div class="view-title">3D 光路摆放 <span>左键旋转 · 滚轮缩放</span></div>
+        <canvas id="placementCanvas"></canvas>
+        <div class="caption" id="placementCaption"></div>
+      </div>
+      <div class="view-card">
+        <div class="view-title">眼睛看到的图像 <span>投影视图</span></div>
+        <canvas id="modelCanvas" width="640" height="400"></canvas>
+        <div class="caption" id="observedCaption"></div>
+      </div>
+    </div>
+
+    <div class="readout" id="readout"></div>
+    <div class="legend">
+      <span><i class="sw object"></i>3D 模型</span>
+      <span><i class="sw lens"></i>透镜</span>
+      <span><i class="sw image"></i>像面</span>
+      <span><i class="sw focus"></i>眼睛当前焦平面</span>
+    </div>
+
+    <details class="guide">
+      <summary>使用指南 · 公式速查（点击展开）</summary>
+      <div class="guide-body">
+        <section class="guide-sec">
+          <h3>快速上手</h3>
+          <ol class="steps">
+            <li>默认演示场景把三层物体放在 z = −60 / −160 / −260 mm。点「对焦近层 / 中层 / 远层」观察清晰度切换。</li>
+            <li>导入模型时自动居中并缩放到 200 mm，再用「模型深度」指定它到物面的距离。</li>
+            <li>「启用外部薄透镜」关掉后，β = 1，退化为裸眼观察。</li>
+          </ol>
+        </section>
+        <section class="guide-sec">
+          <h3>自定义投影</h3>
+          <div class="formula-grid">
+            <div class="formula-card"><h4>投影矩阵参数</h4><code>β = 1 − e/f</code><code>δ = β(1 − d_f/e) + d_f/e</code>
+              <p>对每个瞳孔采样点用不同投影矩阵各渲染一次再求平均；焦平面上的点对采样收敛，因此变锐。</p></div>
+            <div class="formula-card"><h4>焦平面</h4><code>d_f = 1000 / P</code>
+              <p>屈光度 3.3 / 5.0 / 10.0 D 分别对应约 300 / 200 / 100 mm 焦深范围。</p></div>
+          </div>
+        </section>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script src="../vendor/three.min.js"></script>
+<script src="../vendor/OrbitControls.js"></script>
+<script src="../vendor/OBJLoader.js"></script>
+<script src="../vendor/GLTFLoader.js"></script>
+<script src="../js/core.js"></script>
+<script src="../js/optics.js"></script>
+<script src="../js/three-utils.js"></script>
+<script src="../js/modes/model.js"></script>
+<script src="../app.js"></script>
+</body>
+</html>

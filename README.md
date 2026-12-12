@@ -2,59 +2,88 @@
 
 **Live demo (GitHub Pages):** https://shyu216.dpdns.org/lens_lab/ （`https://shyu216.github.io/lens_lab/` 会自动跳转到此地址）
 
-新时间戳目录：`playground/20261210_lens_accommodation/`。一个纯前端页面，做两件事：
+纯前端、无外网依赖。主页 `index.html` 是模式路由，四个模式各自独立成页：
 
-1. **图像 + 薄透镜**：导入一张图片，设置焦距 f、半径 R、厚度 t、图片→透镜距离 a、观测点→图片距离 D，生成 3D 位置摆放图和观测位置看到的图像。
-2. **3D 模型 + 自主调焦**：导入 `.glb/.gltf/.obj` 模型（或用内置三层深度演示场景），滑块/按钮改变眼睛调节焦度，观察不同深度层的 blur 变化，模拟 accommodation 状态。
-3. **畸变 & 可视范围**：给定图片物理尺寸、透镜直径、f、物距 a、观测距离 D，用非近轴薄透镜（Abbe 正弦条件）反追迹，输出畸变后的观测图像与可视范围叠加图，并给出 FOV / 可视半径 / 边缘畸变量。
+1. **图像 + 薄透镜**（`pages/image.html`）：导入图片，设置焦距 f、半径 R、厚度 t、物距 a、观察距离 D，生成 3D 摆放图与眼端观察图（CPU 反向光线追迹）。
+2. **3D 模型 + 自主调焦**（`pages/model.html`）：导入 `.glb/.gltf/.obj` 或内置三层演示场景，切换焦度观察 accommodation 线索。
+3. **畸变 & 可视范围**（`pages/dist.html`）：Abbe 正弦条件非近轴反追迹，输出畸变视图、可视范围叠加图与 FOV / 畸变率读数。
+4. **双眼对焦与视差**（`pages/binocular.html`，新增）：导入 3D 模型，在人体俯视图拖动对焦点自动生成双眼视线与焦平面线；右侧渲染左右眼画面，带正确的离焦模糊与双目视差。
 
-依赖已本地化在 `vendor/`（three.js r128 + OrbitControls + OBJLoader + GLTFLoader），不需要外网。
+依赖已本地化在 `vendor/`（three.js r128 + OrbitControls + OBJLoader + GLTFLoader）。
 
 ## 运行
 
 ```powershell
-cd C:\3ddisplay\playground\20261210_lens_accommodation
-# 直接双击 index.html 即可；或起一个本地服务：
+cd C:\Users\LMAPA\Documents\GitHub\lens_lab
 python -m http.server 8765
-# 浏览器打开 http://localhost:8765/
+# 浏览器打开 http://localhost:8765/ （主页路由）
 ```
 
-调试用 URL 参数：`index.html?mode=model` 直接进入 3D 模式；`&focus=5` 直接设 5 D 焦度。
-畸变模式可用 `?mode=dist&diameter=20&gain=8`（直径 20 mm、畸变放大 8 倍）；完整参数键：`dw`（图片宽 mm）、`dh`（图片高 mm）、`diameter`（透镜直径 mm）、`df`（焦距）、`da`（物距 a）、`dd`（观测距离 D）、`gain`。
+也可以直接双击任一 HTML 文件离线打开：所有脚本都是普通 `<script>`（非 ES module），因此 `file://` 下同样可用。
+
+调试用 URL 参数：
+
+- 旧链接兼容：`index.html?mode=model&focus=5` → 自动跳转到 `pages/model.html?focus=5`（其余参数保留）。
+- 畸变模式：`pages/dist.html?diameter=20&gain=8`；完整键：`dw` `dh` `diameter` `df` `da` `dd` `gain`。
+- 各模式原生键也可直接用，例如 `pages/binocular.html?focusZ=300&pupil=4&samples=25&invertFlip=0`；布尔开关接受 `1/0`、`true/false`、`on/off`。
+- 参数会写入 `localStorage`，跨页保留（例如图像模式导入的照片几何量可供畸变模式「从图像模式复制参数」使用）。
 
 ![image mode](preview_image_mode.png)
 ![model mode](preview_model_mode.png)
 ![distortion mode](preview_dist_mode.png)
 ![distortion mode, 20 mm aperture](preview_dist_partial.png)
+![binocular mode](preview_binocular_mode.png)
 ![guide panel](preview_guide.png)
+
+## 仓库架构
+
+```
+index.html                 路由主页（模式卡片 + ?mode= 旧链接重定向）
+pages/
+  image.html               图像模式页
+  model.html               3D 模式页
+  dist.html                畸变模式页
+  binocular.html           双眼对焦模式页
+app.js                     极薄 bootstrap：读取 <body data-mode> 并调用 LL.boot()
+js/
+  core.js                  window.LL 命名空间：参数状态、SPEC 驱动的控件系统、
+                           联动锁定、localStorage 持久化、统一 bootstrap
+  optics.js                薄透镜公式、图像采样、瞳孔采样、非近轴反追迹
+  three-utils.js           共用 Three.js 设施：摆放场景、离屏模型渲染、文件导入
+  modes/image.js           图像模式 SPEC / defaults / render / setup
+  modes/model.js           3D 模式 SPEC / defaults / render / setup
+  modes/dist.js            畸变模式 SPEC / defaults / render / setup
+  modes/binocular.js       双眼模式 SPEC / defaults / render / setup
+css/
+  router.css               主页卡片样式
+  binocular.css            双眼模式左右分栏布局
+styles.css                 四种模式共用的基础样式（亮色主题、滑块 / 数字框）
+vendor/                     three.js r128 + OrbitControls + OBJLoader + GLTFLoader
+```
+
+设计取舍：
+
+- **不用 ES module**。四页均可 `file://` 双击打开；共用代码通过全局 `window.LL` 单入口装配，加载顺序固定为 `vendor → core → optics → three-utils → modes/<mode> → app.js`。
+- **一个模式一个模块**。`LL.modes[name]` 暴露 `spec / defaults / constrain / onParam / setup / render`，core 只负责通用控件与调度，不再出现模式间 `if/else` 堆叠。
+- **参数来源唯一**。每个模式的默认值只在 `modes/*.js` 定义一次；控件由 SPEC 表生成；读数值统一走 `P(mode)`；持久化集中在 `core.js`。
+- **按需初始化**。3D 离屏渲染器只在存在 `#modelCanvas` 时创建；双眼模式自己持有独立的渲染器与场景，不与其他模式共享 GPU 资源。
 
 ## 界面说明
 
 | 区域 | 内容 |
 |---|---|
-| 左侧「图像模式」 | 图片导入、物面宽度 W、f/R/t/a/D、移除透镜开关 |
-| 左侧「3D 模式」 | 模型导入、模型深度、是否启用外部薄透镜、三层快速对焦按钮 |
-| 眼睛 / 采样 | 屈光度 P（单位 D）、瞳孔半径、视野角 FOV、瞳孔采样点数、一键对焦、连续扫焦 |
-| 右上 3D 摆放 | Three.js 场景：物面/模型、透镜圆盘（带厚度）、眼、像面、当前焦平面，鼠标可旋转缩放 |
-| 右下「眼睛看到的图像」 | 图像模式为 CPU 反向光线追迹；3D 模式为 GPU 自定义投影 + 多瞳孔采样 |
-| 左侧「畸变模式」 | 物面宽/高、透镜直径 Ø、f、a、D、形变放大 gain；「从图像模式复制参数」一键带入常用几何量 |
-| 畸变模式左图 | 源图上叠加可视范围：绿实线=非近轴边界，绿虚线=近轴边界，圈外压暗 |
-| 畸变模式右图 | 从眼位反追迹得到的畸变视图；gain>1 仅放大形变便于观察，指标始终按 gain=1 算 |
-
-页面底部内置可折叠的「使用指南 · 符号约定 · 公式速查」，包含三种模式的分步上手、全部符号表、四组公式和常见问题，鼠标悬停在参数名上也可看单行说明。界面统一约定：**长度 D 表示观察距离（物面→眼），屈光度写作 P、单位 D**，两者不再混淆。
-
-### 参数控制（亮色主题版）
-
-- **三模式参数隔离**：图像、3D 模型、畸变各自保存一套参数，切换标签不会串值；畸变模式不再显示对它无效的「薄透镜参数」组。
-- **滑块 + 数字输入框**：每个数值参数既可以拖动滑块，也可以直接键入精确值（回车/失焦生效，按 step 对齐并裁剪到范围）。
-- **联动锁定**：勾选后同组参数协同调整，选中组的参数行绿色高亮。
-  - 图像 / 3D 模式：`f/a`（保持放大率）、`a/D`（保持 e = D − a）。
-  - 畸变模式：`W/H`（画幅比例）、`f/Ø`（f-number）、`a/D`（保持 e = D − a）。
-- **瞳孔采样**：1 针孔 / 5×5 网格（圆内点）/ 9 点网格 / 25 点 Vogel 圆盘，四种分布彼此不同。
+| 图像模式左栏 | 图片导入、物面宽度 W、f/R/t/a/D、移除透镜开关、一键对焦、采样点数 |
+| 3D 模式左栏 | 模型导入、模型深度、外部薄透镜开关、三层快速对焦按钮 |
+| 畸变模式左栏 | 物面宽/高、透镜直径 Ø、f、a、D、gain、从图像模式复制参数 |
+| 双眼模式左栏 | 模型导入与平移/旋转/缩放、瞳距、对焦点 XYZ、FOV、瞳孔采样、倒像翻转 |
+| 通用右上 | Three.js 光路摆放（模式不同内容不同），鼠标可旋转缩放 |
+| 通用右下 | 图像模式 CPU 反向追迹；3D 模式 GPU 自定义投影；畸变模式反追迹；双眼模式左右眼画面 |
+| 双眼模式左侧下 | 人体俯视图：两个眼睛、可拖动绿色对焦点、双眼视线（虚线）、焦平面线（实线）、模型包围盒 |
+| 双眼模式右侧上 | 当前对焦点读数：IPD、F 坐标、左右眼聚焦距离、汇聚角、等效屈光度、离焦量 Δz |
 
 ## 光学模型
 
-所有长度单位为 mm。设物体平面 z=0，透镜 z=−a，眼睛 z=−D，则眼到透镜距离 `e = D − a`。
+所有长度单位为 mm。图像 / 3D 模式设物体平面 z=0，透镜 z=−a，眼睛 z=−D，则 `e = D − a`。
 
 ### 1. 薄透镜主公式
 
@@ -63,92 +92,99 @@ python -m http.server 8765
 M = −b/a               e = D − a
 ```
 
-- `b > 0`：实像，位于透镜眼侧 z=−(a+b)；眼到像面 `|e−b|`。
-- `b < 0`：虚像，位于物体侧 z=−(a+b)；眼到像面 `e+|b|`。
-- `b = ∞`（a=f）：像在无穷远，界面会给出警告。
-
-默认参数是虚像放大镜：`a=300, f=450 → b=−900 mm, M=+3.00, e=60 mm`，眼到虚像 960 mm（≈1.04 D），`f/# = f/(2R) = 9`。透镜孔径半角 `atan(25/60)=22.6°`，刚好覆盖默认 40° FOV。厚度 t 只用于 3D 摆放中的圆柱几何显示；光学计算按薄透镜近似忽略厚度。
+`b > 0` 实像，`b < 0` 虚像；`b = ∞`（a=f）时界面给出警告。默认 `a=300, f=450 → b=−900 mm, M=+3.00, e=60 mm`，眼到虚像 960 mm（≈1.04 D）。
 
 ### 2. 图像模式的观察图像
 
-把眼睛建模为位于眼平面的瞳孔盘，调节焦度 `P` 对应焦平面距离 `d_f = 1000/P`。对每个输出像素先得到焦平面上的点 `F=(X_f,Y_f)`，再对每个瞳孔采样点 `p=(p_x,p_y)` 反向追迹：
+对每个输出像素先得到焦平面上的点 `F=(X_f,Y_f)`，再对每个瞳孔采样点 `p=(p_x,p_y)` 反向追迹：
 
 ```
 α = e / d_f
 L = (1−α)·p + α·F                    # 光线与透镜平面的交点
-|L| ≤ R                              # 孔径裁剪
 k = 1 + a/e − a/f                    # 无透镜时 k = 1 + a/e
 x_obj = k·L_x − (a/e)·p_x
-y_obj = k·L_y − (a/e)·p_y
 ```
 
-把 `(x_obj, y_obj)` 双线性采样回源图，所有瞳孔采样求平均。这个式子同时给出放大/倒像、孔径 vignette 和离焦模糊：
+双线性采样回源图并对所有瞳孔采样求平均，同时给出放大 / 倒像、口径 vignette 与离焦模糊。
 
-- 无透镜且眼睛聚焦在物体平面（d_f=D）时，`x_obj = X_f`，即等价于直接看原图（已解析验证）。
-- 虚像且 `d_f = e+|b|` 时，所有瞳孔采样收敛到同一物点，图像最锐。
+### 3. 3D 模式的自定义投影
 
-### 3. 3D 模型模式的自定义投影
-
-世界坐标 z 为负（向透镜方向），记 `s = −z`。对单个瞳孔采样 p，可把「经薄透镜折射后的 3D 点 → 眼视角坐标」写成齐次投影矩阵：
+记 `s = −z`，`β = 1 − e/f`，`δ = β(1 − d_f/e) + d_f/e`，对每个瞳孔采样各渲染一次再平均：
 
 ```
-β     = 1 − e/f                (无透镜 β=1)
-δ     = β(1 − d_f/e) + d_f/e
 den   = β(a−s) + e
 X_out = [δ·p_x·(a−s) + p_x(e−d_f) + d_f·X] / (d_f·den)
-Y_out = 同形式
 ```
 
-对应 `app.js` 的 `projectionMatrix()`。对 N 个瞳孔采样各渲染一次并求平均，得到焦外模糊；焦平面上的点对所有采样收敛，因此变锐。内置三层演示场景位于 60/160/260 mm，对应「看近层/看中层/看远层」按钮约 3.3/5.0/10.0 D。
+焦平面上的点对所有采样收敛，因此变锐。内置三层演示场景位于 60 / 160 / 260 mm。
 
 ### 4. 畸变 & 可视范围
 
-这一模式把眼睛当作光轴上的针孔，只算几何形变，不叠加调节模糊。设视网膜出射方向的余切参数为 `r = tanφ`，光线在透镜上的径向高度为 `y = e·r`。薄透镜的正弦条件（非近轴）为：
+设视网膜出射方向参数 `r = tanφ`，透镜上径向高度 `y = e·r`：
 
 ```
-sinθ_in = y/f − sinφ,    sinφ = r/√(1+r²)
-h(r)    = y − a·tanθ_in            # 物面上的径向高度
-h_par(r)= r·e·(1 + a/e − a/f)      # 近轴极限
+sinθ = y/f − sinφ,    sinφ = r/√(1+r²)
+h(r) = y − a·tanθ
+h_par(r) = r·e·(1 + a/e − a/f)
+r_max = R/e
 ```
 
-输出图按视角做等距（rectilinear）采样：每个像素由 `(t_x,t_y)` 得 `r=√(t_x²+t_y²)`，反算 `h(r)`，再按方位角换算 `(x_obj,y_obj)` 双线性采样源图。`r_max = R/e` 即透镜孔径对应的半视角 `atan(R/e)`，超出部分为背景——这就是**可视范围**。
+边缘畸变率 `(h_max − h_par_max)/h_par_max`：负为桶形，正为枕形。默认 Ø=50, f=450, a=300, D=360 → 边缘畸变 −2.85%，100 mm 图片全部可见；Ø=20 时降到 −0.45%，出现明显圆形裁切。
 
-- 可视物面边界半径 `h_max = h(r_max)`；投影回源图是同心圆，圈外压暗，并同时画出近轴圈作对照。
-- 边缘径向畸变定义为 `(h_max − h_par_max)/h_par_max`，负值为桶形（边缘被压缩），正值枕形。
-- 可见图像面积占比用 160×160 网格对源图矩形与可视圆盘求交得到。
+### 5. 双眼模式的离焦投影与视差（新增）
 
-**默认参数实测**：Ø=50、f=450、a=300、D=360（e=60）→ `b=−900 mm, M=3.00, f/#=9`，半视角 22.6°（可视 FOV 直径 45.2°），`h_max=129.5 mm`（近轴 133.3 mm），边缘径向畸变 **−2.85%**，100 mm 图片全部可见。
-**小孔径验证**：Ø=20 时 `h_max=53.1 mm`（近轴 53.3 mm），边缘畸变降到 −0.45%，96.4% 图片面积可见，右图出现明显的圆形裁切；`gain=8` 可把 2.85% 量级的形变放大到肉眼可辨，但指标仍按真实值计算。
+坐标：x 向右、y 向上、−z 为注视方向。左眼 `L=(−IPD/2,0,0)`，右眼 `R=(+IPD/2,0,0)`，对焦点 `F=(focusX,focusY,−focusZ)`。每只眼朝向 F 汇聚，因此 F 落在两幅画面的中心，两眼站位差自然产生视差。
+
+对瞳孔采样点 `p=(p_x,p_y)`、场景点在眼坐标中的深度 `s`、该眼到 F 的距离 `d_f`，视网膜横坐标为：
+
+```
+u = X/s + p·(1/d_f − 1/s)
+```
+
+`s = d_f` 时所有瞳孔采样给出同一 u → 锐利；否则发散成模糊圆，多采样求平均得到平滑 PSF。写成齐次矩阵（单眼画面，半视角正切 `t = tan(FOV/2)`，宽高比 `A = W/H`）：
+
+```
+clip_x = (1/(t·A))·(X − p_x − p_x·Z/d_f)
+clip_y = (1/t)·(Y − p_y − p_y·Z/d_f)
+clip_w = −Z
+```
+
+`Z = −s`。倒像翻转开关只对最终画面做 180° 旋转，模拟视网膜倒像；不改变任何几何量。俯视图里的焦平面线过 F、垂直于各自视线，与 eye view 里使用的 `d_f` 一一对应。
 
 ## 实测验证
 
-- 无头 Chrome（SwiftShader）截图确认两个模式均可渲染，见 `preview_image_mode.png` / `preview_model_mode.png`。
-- 默认图像模式：目标图案完整可见（约 43% 画幅宽），随焦度偏离虚像面逐渐模糊。
-- 3D 模式在 3.3 / 5.0 / 10.0 D 三个焦度下，近层方块、中层环面、远层线框球的线宽/边缘锐度依次切换，accommodation cue 生效。
-- 透镜半径 R 与眼到透镜距离 e 共同限制 FOV：`R ≥ e·tan(FOV/2)`，默认 25 ≥ 60·tan20°≈21.8，满足。
-- 畸变模式的公式用 Python 独立复算：`e=60, r_max=25/60 → h_max=129.54 mm, h_par=133.33 mm, 边缘畸变 −2.845%`，与页面读数一致。
-- 无头 Chrome 截图确认畸变模式三种情况：默认 100% 可见（图很小）、Ø=20 时 96.4% 可见且圆形裁切、gain=8 时形变肉眼可辨。
-- 调试中发现 `distOptics()` 返回对象漏带 `a/f` 字段导致 `h=NaN`，被 `Uint8ClampedArray` 静默写成黑色；已在 `sampleSourceAt()` 增加非有限值保护。
+- 无头 Chrome（SwiftShader）逐页截图，四个页面控制台均无 JS 错误；`index.html?mode=model&focus=5` 能正确跳转并把屈光度设为 5 D。
+- 图像模式：默认参数虚像面 960 mm，观察图完整可见，瞳孔采样 9 点、通过率 96%。
+- 3D 模式：默认焦平面 1000 mm，近层方块、中层环面、远层线框球的清晰度随焦度切换。
+- 畸变模式：默认可视物面半径 129.5 mm（近轴 133.3 mm），边缘畸变 −2.85%，与 README 的独立复算一致。
+- 双眼模式：默认 IPD 64 mm、F=(0,0,600)，左右眼聚焦距离均约 601.7 mm，汇聚角 6.1°；把 `focusZ` 改为 300 后 Δz 读数变 +300 mm 并进入 warn 态，眼画面出现可见离焦。
+- 双眼模式拖动手验证：俯视图拖动 (+60, −40) 像素使 `focusX` 0→120 mm、`focusZ` 600→890 mm，说明对焦点交互有效。
+- 双眼模式倒像开关验证：`invertFlip=1` 时地网在画面上方（倒像），`invertFlip=0` 时地网在下方（正立像），两幅画面截图哈希不同。
+- 双眼模式视差验证：`tx=120, tz=400, focusZ=600` 时橙色结在左右眼画面中的横向位置相差约 10 px（约 2°），与 `2·atan((IPD/2)/focusZ)` 的预期量级一致。
+- 导入验证：用生成的简单 OBJ 走 `#binModelFile` 文件输入，导入后模型居中缩放到 200 mm，左右眼画面同步更新。
 
 ## 已知限制
 
-- 近轴薄透镜模型；不含球差、色差、像散，厚度不影响光焦度。
-- 眼睛调节用「焦平面 + 瞳孔积分」近似，没有建模眼球自身晶状体的折射和视网膜尺度。
-- 瞳孔采样是离散的（1/5×5/9/25），采样少时离焦会呈多个重影而非平滑 PSF。
-- `.gltf` 若引用外部贴图/二进制资源，单文件导入不会自动加载这些依赖；推荐用贴图内嵌的 `.glb` 或无贴图 `.obj`。
-- 观察图是单眼视图，未加入双眼视差。
-- 畸变模式用的是 Abbe 正弦条件（假设透镜满足正弦条件且无像差），不是真实镜头的 Seidel 畸变系数；`k1` 类镜头畸变需另给标定值。透镜厚度 t 仍不参与光学计算。
+- 近轴薄透镜模型；不含球差、色差、像散，透镜厚度只影响 3D 摆放显示。
+- 眼睛调节用「焦平面 + 瞳孔积分」近似，没有建模眼球自身晶状体折射与视网膜尺度。
+- 瞳孔采样是离散的（1 / 5×5 / 9 / 25），采样少时离焦会呈现多个重影而非平滑 PSF。
+- `.gltf` 若引用外部贴图 / 二进制资源，单文件导入不会自动加载依赖；推荐用贴图内嵌的 `.glb` 或无贴图 `.obj`。
+- 畸变模式用 Abbe 正弦条件（假设透镜满足正弦条件且无像差），不是真实镜头的 Seidel 畸变系数。
+- 双眼模式没有建模辐辏反射的时间动态、 binocular rivalry 或视网膜对应点映射；左右眼画面是各自独立的透视渲染，倒像翻转只是显示选项。
 
 ## 文件
 
 ```
-index.html                 页面结构
-styles.css                 亮色主题样式 + 滑块/输入框/联动锁定控件
-app.js                     全部光学计算、Three.js 渲染、UI 逻辑
+index.html                 路由主页
+pages/*.html               四个模式页
+app.js                     bootstrap
+js/core.js                 状态 / 控件 / 持久化 / bootstrap
+js/optics.js               光学公式与采样
+js/three-utils.js          共用 Three.js 设施
+js/modes/*.js              模式逻辑
+css/*.css                  主页与双眼模式样式
+styles.css                 共用基础样式
 vendor/                    three.js r128 + OrbitControls + OBJLoader + GLTFLoader
-preview_image_mode.png     图像模式截图
-preview_model_mode.png     3D 模型模式截图
-preview_dist_mode.png      畸变模式默认参数截图
-preview_dist_partial.png   畸变模式 Ø=20、gain=8 截图
+preview_*.png              各模式截图
 README.md                  本说明
 ```

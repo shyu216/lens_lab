@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图像 + 薄透镜 · 透镜模拟器</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body data-mode="image">
+<header class="topbar">
+  <div>
+    <h1>图像 + 薄透镜</h1>
+    <p class="sub"><a href="../index.html">← 模式导航</a> · CPU 反向光线追迹 / 瞳孔采样 / 离焦模糊</p>
+  </div>
+  <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
+</header>
+
+<main class="layout">
+  <aside class="panel controls">
+    <div id="controlsRoot"></div>
+    <input id="imageFile" type="file" accept="image/*" hidden>
+    <section class="group actions">
+      <button id="downloadObserved" class="wide">下载观察视图 PNG</button>
+      <button id="downloadPlacement" class="wide ghost">下载 3D 摆放视图 PNG</button>
+    </section>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-head">
+      <div>
+        <span class="mode-pill" id="modePill">图像模式</span>
+        <strong id="modeTitle">图像 + 薄透镜</strong>
+        <p class="mode-intro" id="modeIntro"></p>
+      </div>
+      <div class="formula" id="formula"></div>
+    </div>
+
+    <p class="tips"><strong>操作提示</strong>：拖滑块或直接键入数值；勾选「联动锁定」让同组参数按比例 / 差值一起变化。参数跨页保存在本机浏览器。</p>
+
+    <div class="views" id="mainViews">
+      <div class="view-card">
+        <div class="view-title">3D 光路摆放 <span>左键旋转 · 滚轮缩放</span></div>
+        <canvas id="placementCanvas"></canvas>
+        <div class="caption" id="placementCaption"></div>
+      </div>
+      <div class="view-card">
+        <div class="view-title">眼睛看到的图像 <span>观察视图</span></div>
+        <canvas id="imageCanvas" width="640" height="400"></canvas>
+        <div class="caption" id="observedCaption"></div>
+      </div>
+    </div>
+
+    <div class="readout" id="readout"></div>
+    <div class="legend">
+      <span><i class="sw object"></i>物面（图片）</span>
+      <span><i class="sw lens"></i>透镜</span>
+      <span><i class="sw image"></i>像面（实像 / 虚像）</span>
+      <span><i class="sw focus"></i>眼睛当前焦平面</span>
+    </div>
+
+    <details class="guide">
+      <summary>使用指南 · 符号约定 · 公式速查（点击展开）</summary>
+      <div class="guide-body">
+        <section class="guide-sec">
+          <h3>快速上手</h3>
+          <ol class="steps">
+            <li>使用内置测试图，或点「选择图片」导入 PNG / JPG → 设定物面宽度 W → 调 f / a / D 摆好透镜与眼睛。</li>
+            <li>拖「屈光度 P」或点「一键对焦到像面」：焦平面 d_f = 1000/P 落在像面上时最清晰，偏离时产生离焦模糊。</li>
+            <li>左侧 3D 图可旋转查看光路；橙色为像面，绿色为眼睛当前焦平面。</li>
+          </ol>
+        </section>
+        <section class="guide-sec">
+          <h3>符号约定</h3>
+          <p>长度单位均为 mm；只有屈光度 P 用 D（Diopter）。<em>观察距离 D 是长度，不是屈光度单位</em>。</p>
+          <table class="symbols">
+            <thead><tr><th>符号</th><th>含义</th><th>单位</th></tr></thead>
+            <tbody>
+              <tr><td>W / H</td><td>物面宽度 / 高度</td><td>mm</td></tr>
+              <tr><td>a / D / e</td><td>物距 / 观察距离 / 眼到透镜 = D−a</td><td>mm</td></tr>
+              <tr><td>f / R / t</td><td>焦距 / 半径 / 显示厚度</td><td>mm</td></tr>
+              <tr><td>P / d_f</td><td>屈光度 / 焦平面距离 = 1000/P</td><td>D / mm</td></tr>
+              <tr><td>b / M</td><td>像距 / 横向放大率 = −b/a</td><td>mm / ×</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <section class="guide-sec">
+          <h3>公式速查</h3>
+          <div class="formula-grid">
+            <div class="formula-card"><h4>薄透镜成像</h4><code>1/f = 1/a + 1/b</code><code>b = f·a / (a − f)</code><code>M = −b/a</code>
+              <p>b &gt; 0 实像，b &lt; 0 虚像；M 的符号表示正立 / 倒立。</p></div>
+            <div class="formula-card"><h4>瞳孔反向追迹</h4><code>α = e / d_f</code><code>L = (1−α)·p + α·F</code><code>x_obj = k·L_x − (a/e)·p_x</code>
+              <p>k = 1 + a/e − a/f。焦平面上所有瞳孔采样收敛到同一物点，因此变锐。</p></div>
+            <div class="formula-card"><h4>口径与视野</h4><code>R ≥ e·tan(FOV/2)</code>
+              <p>满足此式时视野不被透镜口径裁切；否则边缘发暗或缺失。</p></div>
+          </div>
+        </section>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script src="../vendor/three.min.js"></script>
+<script src="../vendor/OrbitControls.js"></script>
+<script src="../vendor/OBJLoader.js"></script>
+<script src="../vendor/GLTFLoader.js"></script>
+<script src="../js/core.js"></script>
+<script src="../js/optics.js"></script>
+<script src="../js/three-utils.js"></script>
+<script src="../js/modes/image.js"></script>
+<script src="../app.js"></script>
+</body>
+</html>

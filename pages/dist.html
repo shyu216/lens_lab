@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>畸变 &amp; 可视范围 · 透镜模拟器</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body data-mode="dist">
+<header class="topbar">
+  <div>
+    <h1>畸变 &amp; 可视范围</h1>
+    <p class="sub"><a href="../index.html">← 模式导航</a> · Abbe 正弦条件非近轴反追迹（不含离焦模糊）</p>
+  </div>
+  <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
+</header>
+
+<main class="layout">
+  <aside class="panel controls">
+    <div id="controlsRoot"></div>
+    <input id="imageFile" type="file" accept="image/*" hidden>
+  </aside>
+
+  <section class="stage">
+    <div class="stage-head">
+      <div>
+        <span class="mode-pill" id="modePill">畸变模式</span>
+        <strong id="modeTitle">畸变 &amp; 可视范围</strong>
+        <p class="mode-intro" id="modeIntro"></p>
+      </div>
+      <div class="formula" id="formula"></div>
+    </div>
+
+    <p class="tips"><strong>操作提示</strong>：缩小「透镜直径 Ø」可看到圆形裁切；调 gain 只放大画面形变便于观察，所有读数仍按 gain = 1 计算。「从图像模式复制参数」会从本机保存的图像模式设置带入常用几何量。</p>
+
+    <div class="views" id="distViews">
+      <div class="view-card">
+        <div class="view-title">源图 + 可视范围 <span>绿实线：非近轴 · 绿虚线：近轴</span></div>
+        <canvas id="distSourceCanvas" width="640" height="400"></canvas>
+        <div class="caption" id="distSourceCaption"></div>
+      </div>
+      <div class="view-card">
+        <div class="view-title">畸变后的观察视图 <span>反追迹 · 无离焦模糊</span></div>
+        <canvas id="distWarpCanvas" width="640" height="400"></canvas>
+        <div class="caption" id="distWarpCaption"></div>
+      </div>
+    </div>
+
+    <div class="readout" id="readout"></div>
+
+    <details class="guide">
+      <summary>使用指南 · 公式速查（点击展开）</summary>
+      <div class="guide-body">
+        <section class="guide-sec">
+          <h3>这一模式在算什么</h3>
+          <p>把眼睛当作光轴上的针孔，只做几何形变：视网膜出射方向用 r = tanφ 参数化，光线在透镜上的径向高度 y = e·r，再由 Abbe 正弦条件求物面径向高度 h(r)。</p>
+        </section>
+        <section class="guide-sec">
+          <div class="formula-grid">
+            <div class="formula-card"><h4>非近轴反追迹</h4><code>sinφ = r/√(1+r²)</code>
+              <code>sinθ = y/f − sinφ</code><code>h = y − a·tanθ</code>
+              <p>近轴极限 h_par = r·e·(1 + a/e − a/f)。边缘畸变率 = (h_max − h_par_max)/h_par_max，负为桶形。</p></div>
+            <div class="formula-card"><h4>可视范围</h4><code>r_max = R/e</code>
+              <p>r_max 对应透镜口径的半视角 atan(R/e)，超出部分是背景——这就是口径造成的可视范围限制。</p></div>
+          </div>
+        </section>
+        <section class="guide-sec">
+          <h3>常见问题</h3>
+          <dl class="faq">
+            <dt>为什么这里没有模糊？</dt><dd>本模式把眼睛视为针孔，只算几何反追迹；屈光度采样只在图像与 3D 模式生效。</dd>
+            <dt>gain 会改变测量值吗？</dt><dd>不会。gain 只放大画面上的形变便于观察，读数始终按 gain = 1 算。</dd>
+          </dl>
+        </section>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script src="../vendor/three.min.js"></script>
+<script src="../vendor/OrbitControls.js"></script>
+<script src="../vendor/OBJLoader.js"></script>
+<script src="../vendor/GLTFLoader.js"></script>
+<script src="../js/core.js"></script>
+<script src="../js/optics.js"></script>
+<script src="../js/three-utils.js"></script>
+<script src="../js/modes/dist.js"></script>
+<script src="../app.js"></script>
+</body>
+</html>
