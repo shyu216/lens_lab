@@ -22,13 +22,12 @@
   const { el, state, P, DEG, clamp, fmt, download } = LL;
 
   const spec = {
-    pill: '双眼对焦模式', title: '双眼视差 + 离焦',
-    intro: '拖动俯视图里的对焦点，观察左右眼各自看到的画面：焦平面上的点锐利，离焦深度产生模糊，双眼位置差产生视差。',
+    pill: '双目视差', title: '双目视差',
+    intro: '双目视差（binocular disparity）演示：两眼相距约 64 mm，各自从略不同的角度观察同一物体，融合后产生深度感。拖动俯视图的对焦点自动生成双眼视线与焦平面；左右眼画面带正确的离焦模糊与横向视差，焦平面上锐利、离焦深度模糊。',
     formula: 'u = X/s + p·(1/d_f − 1/s) &nbsp;·&nbsp; IPD = 64 mm（可调）',
     sections: [
-      { title: '1. 3D 模型与摆放', rows: [
-        { type: 'file', id: 'binModelFile', label: '选择模型（.glb / .gltf / .obj）', note: 'binNote' },
-        { type: 'buttons', items: [{ id: 'binDemoBtn', label: '恢复演示模型' }] },
+      { title: '1. 内置多层靶标与摆放', rows: [
+        { type: 'note', id: 'binNote' },
         { key: 'tx', label: '平移 X', unit: 'mm', min: -250, max: 250, step: 5,
           hint: '模型中心相对光轴的左右位置（右为正）。' },
         { key: 'ty', label: '平移 Y', unit: 'mm', min: -150, max: 150, step: 5,
@@ -44,9 +43,9 @@
         { key: 'scale', label: '缩放', unit: '×', min: 0.2, max: 3, step: 0.1,
           hint: '模型整体等比缩放。' },
       ]},
-      { title: '2. 双眼与对焦点', rows: [
+      { title: '2. 人眼默认 · 双眼与对焦点', rows: [
         { key: 'ipd', label: '瞳距 IPD', unit: 'mm', min: 40, max: 90, step: 1,
-          hint: '两眼瞳孔中心间距，默认 64 mm。增大后视差更明显。' },
+          hint: '两眼瞳孔中心间距，人眼默认 64 mm。增大后视差更明显。' },
         { key: 'focusX', label: '对焦点 X', unit: 'mm', min: -250, max: 250, step: 5,
           hint: '也可以直接在左侧俯视图里拖动绿色对焦点。' },
         { key: 'focusY', label: '对焦点 Y', unit: 'mm', min: -150, max: 150, step: 5,
@@ -106,16 +105,25 @@
       color, roughness: 0.5, metalness: 0.05, side: THREE.DoubleSide, ...opts,
     });
 
-    // Front layer: a row of high-contrast cubes, creates strong horizontal parallax.
+    // Front layer: high-frequency text cards, creates strong horizontal parallax
+    // and makes the circle of confusion obvious when defocused.
+    const texNear = LL.gfx.makeDetailTexture('NEAR');
+    const texMid = LL.gfx.makeDetailTexture('MID');
+    const texFar = LL.gfx.makeDetailTexture('FAR');
     for (let i = -2; i <= 2; ++i) {
-      const cube = new THREE.Mesh(new THREE.BoxGeometry(34, 34, 34), mat(0x3f8fe0));
-      cube.position.set(i * 52, -46, -105);
-      g.add(cube);
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(44, 44),
+        new THREE.MeshBasicMaterial({ map: texNear, side: THREE.DoubleSide }));
+      card.position.set(i * 52, -46, -105);
+      g.add(card);
     }
-    // Middle layer: orange knot at the centre.
+    // Middle layer: orange knot wrapped in a fine-text card at the centre.
     const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(48, 13, 128, 16), mat(0xef8b55));
     g.add(knot);
-    // Back layer: green wire sphere and a red bar on opposite sides.
+    const midCard = new THREE.Mesh(new THREE.PlaneGeometry(110, 70),
+      new THREE.MeshBasicMaterial({ map: texMid, side: THREE.DoubleSide }));
+    midCard.position.set(0, 0, 6);
+    g.add(midCard);
+    // Back layer: green wire sphere and a red bar with a far text card.
     const sphere = new THREE.Mesh(
       new THREE.SphereGeometry(60, 24, 16),
       new THREE.MeshBasicMaterial({ color: 0x47c994, wireframe: true, side: THREE.DoubleSide })
@@ -125,6 +133,10 @@
     const bar = new THREE.Mesh(new THREE.BoxGeometry(22, 150, 22), mat(0xe05252));
     bar.position.set(-95, 0, 110);
     g.add(bar);
+    const farCard = new THREE.Mesh(new THREE.PlaneGeometry(120, 90),
+      new THREE.MeshBasicMaterial({ map: texFar, side: THREE.DoubleSide }));
+    farCard.position.set(0, -70, 110);
+    g.add(farCard);
     // Reference floor.
     const grid = new THREE.GridHelper(360, 12, 0x95a4b8, 0xc3cedd);
     grid.rotation.x = Math.PI / 2;
@@ -219,6 +231,14 @@
     placementRenderer.render(placementScene, placementCamera);
   }
 
+  // Called by the shared RAF loop in three-utils so this view's OrbitControls
+  // (which lives outside the shared gfx namespace) also settles with damping.
+  function renderPlacementFrame() {
+    if (!placementRenderer || !placementControls) return;
+    placementControls.update();
+    placementRenderer.render(placementScene, placementCamera);
+  }
+
   /* Build the eye/focus overlay inside the orbit view. */
   function updatePlacementOverlay() {
     if (!placementOverlay) return;
@@ -234,6 +254,16 @@
       );
       eyeMesh.position.copy(E);
       placementOverlay.add(eyeMesh);
+      // Crystalline lens sits just behind each eyeball along the gaze axis.
+      const dir = F.clone().sub(E).normalize();
+      const lens = new THREE.Mesh(
+        new THREE.CylinderGeometry(6, 6, 3, 24),
+        new THREE.MeshPhongMaterial({ color: 0x9ad8ff, transparent: true, opacity: 0.55,
+          side: THREE.DoubleSide })
+      );
+      lens.position.copy(E.clone().addScaledVector(dir, 3));
+      lens.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      placementOverlay.add(lens);
       placementOverlay.add(LL.gfx.makeLine([E, F], color, false));
     });
 
@@ -570,12 +600,8 @@
     initRenderers();
     bindTopDrag();
     setRoot(buildDemoModel());
-    LL.setNote('binNote', '当前：演示模型含近层方块、中层环面、远层线框球与红柱。可导入 .glb / .gltf / .obj。');
+    LL.setNote('binNote', '内置多层靶标：近层文字卡、中层环面 + 文字卡、远层线框球 / 红柱 / 文字卡。表面为高频文字，离焦时模糊清晰可见。人眼默认瞳距 64 mm，无需导入模型。');
 
-    el('binDemoBtn').addEventListener('click', () => {
-      setRoot(buildDemoModel());
-      LL.setNote('binNote', '当前：演示模型含近层方块、中层环面、远层线框球与红柱。');
-    });
     el('binFocusBtn').addEventListener('click', () => {
       LL.setParam('focusX', P().tx);
       LL.setParam('focusY', P().ty);
@@ -585,14 +611,6 @@
       download(el('binoLeftCanvas').toDataURL('image/png'), 'left_eye.png'));
     el('binDownloadR').addEventListener('click', () =>
       download(el('binoRightCanvas').toDataURL('image/png'), 'right_eye.png'));
-    el('binModelFile').addEventListener('change', (ev) => {
-      const file = ev.target.files[0];
-      if (!file) return;
-      LL.gfx.loadModelFile(file, (root) => {
-        setRoot(root);
-        LL.setNote('binNote', `${file.name} · 已居中并缩放到 200 mm，可用平移 / 旋转 / 缩放调整。`);
-      }, (err) => LL.setNote('binNote', `加载失败：${String(err).slice(0, 120)}`));
-    });
   }
 
   function render() {
@@ -606,5 +624,5 @@
     renderPlacement();
   }
 
-  LL.modes.binocular = { spec, defaults, constrain, onParam, setup, render };
+  LL.modes.binocular = { spec, defaults, constrain, onParam, setup, render, renderPlacementFrame };
 })();

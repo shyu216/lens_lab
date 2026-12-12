@@ -6,8 +6,8 @@
   const { computeOptics, pupilSamples, sampleSource } = LL.optics;
 
   const spec = {
-    pill: '图像模式', title: '图像 + 薄透镜',
-    intro: '给一张图片指定物理尺寸，经薄透镜成像后，观察眼睛实际看到的样子与离焦模糊。',
+    pill: '薄透镜成像', title: '薄透镜成像',
+    intro: '薄透镜成像的完整演示：给定图片的物理尺寸与透镜焦距、口径、物距，先用高斯成像公式求出像的位置与放大率，再用瞳孔多采样反向追迹，得到眼睛真正看到的图像——包含倒像、放大 / 缩小、口径裁切与离焦模糊。调节屈光度让焦平面落在像面上时最清晰。',
     formula: '1/f = 1/a + 1/b &nbsp;·&nbsp; M = −b/a',
     sections: [
       { title: '1. 物体 / 图片', rows: [

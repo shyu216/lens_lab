@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3D 模型 + 眼睛调节 · 透镜模拟器</title>
+<title>单目调节 Accommodation · 透镜模拟器</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../styles.css">
 </head>
 <body data-mode="model">
 <header class="topbar">
   <div>
-    <h1>3D 模型 + 眼睛调节</h1>
-    <p class="sub"><a href="../index.html">← 模式导航</a> · GPU 自定义投影 / 多层 accommodation 线索</p>
+    <h1>单目调节 Accommodation</h1>
+    <p class="sub"><a href="../index.html">← 模式导航</a> · 晶状体调节 / GPU 自定义投影 / 多层 accommodation 线索</p>
   </div>
   <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
 </header>
@@ -19,7 +19,6 @@
 <main class="layout">
   <aside class="panel controls">
     <div id="controlsRoot"></div>
-    <input id="modelFile" type="file" accept=".glb,.gltf,.obj" hidden>
     <section class="group actions">
       <button id="downloadObserved" class="wide">下载投影视图 PNG</button>
       <button id="downloadPlacement" class="wide ghost">下载 3D 摆放视图 PNG</button>
@@ -29,14 +28,14 @@
   <section class="stage">
     <div class="stage-head">
       <div>
-        <span class="mode-pill" id="modePill">3D 模式</span>
-        <strong id="modeTitle">3D 模型 + 眼睛调节</strong>
+        <span class="mode-pill" id="modePill">单目调节</span>
+        <strong id="modeTitle">单目调节 Accommodation</strong>
         <p class="mode-intro" id="modeIntro"></p>
       </div>
       <div class="formula" id="formula"></div>
     </div>
 
-    <p class="tips"><strong>操作提示</strong>：内置演示场景有近 60 mm、中 160 mm、远 260 mm 三层，点快速对焦按钮可看到清晰层依次切换；也可导入 .glb / .gltf / .obj。</p>
+    <p class="tips"><strong>操作提示</strong>：内置三层高频文字靶标位于近 60 mm、中 160 mm、远 260 mm，使用人眼晶状体默认值。点快速对焦按钮，清晰层依次切换，其余层的文字会因离焦而明显糊掉。</p>
 
     <div class="views" id="mainViews">
       <div class="view-card">
@@ -53,10 +52,9 @@
 
     <div class="readout" id="readout"></div>
     <div class="legend">
-      <span><i class="sw object"></i>3D 模型</span>
-      <span><i class="sw lens"></i>透镜</span>
-      <span><i class="sw image"></i>像面</span>
-      <span><i class="sw focus"></i>眼睛当前焦平面</span>
+      <span><i class="sw object"></i>三层文字靶标</span>
+      <span><i class="sw lens"></i>晶状体（人眼默认）</span>
+      <span><i class="sw focus"></i>当前焦平面</span>
     </div>
 
     <details class="guide">
@@ -65,9 +63,9 @@
         <section class="guide-sec">
           <h3>快速上手</h3>
           <ol class="steps">
-            <li>默认演示场景把三层物体放在 z = −60 / −160 / −260 mm。点「对焦近层 / 中层 / 远层」观察清晰度切换。</li>
-            <li>导入模型时自动居中并缩放到 200 mm，再用「模型深度」指定它到物面的距离。</li>
-            <li>「启用外部薄透镜」关掉后，β = 1，退化为裸眼观察。</li>
+            <li>内置三层靶标位于 z = −60 / −160 / −260 mm，表面是高频文字视标。点「对焦近层 / 中层 / 远层」观察清晰度依次切换。</li>
+            <li>调节「晶状体屈光力 P」改变焦平面 d_f = 1000/P；焦平面对准哪一层，该层文字就最锐利。</li>
+            <li>默认按人眼晶状体建模（无外部透镜，β = 1），瞳孔半径默认 2 mm。</li>
           </ol>
         </section>
         <section class="guide-sec">

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>透镜 / 眼睛光学模拟器 · 模式导航</title>
+<title>透镜与眼睛光学模拟器 · 模式导航</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="css/router.css">
@@ -11,8 +11,8 @@
 <body class="router">
 <header class="topbar">
   <div>
-    <h1>薄透镜成像 &amp; 眼睛调节模拟器</h1>
-    <p class="sub">图像 · 3D 调节 · 畸变 · 双眼对焦 —— 每个模式独立成页，参数跨页保留。</p>
+    <h1>透镜与眼睛光学模拟器</h1>
+    <p class="sub">薄透镜成像 · 单目调节 · 边缘畸变 · 双目视差 —— 每个模式独立成页，参数跨页保留。</p>
   </div>
   <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
 </header>
@@ -20,27 +20,27 @@
 <main class="home">
   <div class="home-head">
     <h2>选择一个模式</h2>
-    <p>四个模拟器共用一套薄透镜与控制组件，但各自拥有独立的参数空间。设置会自动保存到本机浏览器。</p>
+    <p>四个模拟器从高斯成像到双目立体视觉，层层递进地展示透镜与人眼的光学行为。各自拥有独立的参数空间，设置自动保存到本机浏览器。</p>
   </div>
 
   <div class="mode-grid">
     <a class="mode-card" href="pages/image.html">
       <div class="thumb"><img src="preview_image_mode.png" alt="图像模式预览"></div>
       <div class="card-body">
-        <span class="card-tag">01 · 2D 光线追迹</span>
-        <h3>图像 + 薄透镜</h3>
-        <p>导入图片，设定焦距 / 孔径 / 物距，CPU 反向追迹瞳孔采样，观察倒像、放大率与离焦模糊。</p>
-        <span class="card-link">进入图像模式 →</span>
+        <span class="card-tag">01 · 高斯成像 / 2D 光线追迹</span>
+        <h3>薄透镜成像</h3>
+        <p>用高斯成像公式求像的位置与放大率，再对瞳孔多采样反向追迹，观察倒像、口径裁切与离焦模糊如何随屈光度变化。</p>
+        <span class="card-link">进入薄透镜成像 →</span>
       </div>
     </a>
 
     <a class="mode-card" href="pages/model.html">
       <div class="thumb"><img src="preview_model_mode.png" alt="3D 模式预览"></div>
       <div class="card-body">
-        <span class="card-tag">02 · GPU 自定义投影</span>
-        <h3>3D 模型 + 眼睛调节</h3>
-        <p>导入 glb / gltf / obj，切换对焦深度，看不同深度层随 accommodation 依次变清晰。</p>
-        <span class="card-link">进入 3D 模式 →</span>
+        <span class="card-tag">02 · 晶状体 / GPU 自定义投影</span>
+        <h3>单目调节 Accommodation</h3>
+        <p>以人眼晶状体为默认，对焦近 / 中 / 远三层高频靶标，看不同深度层随调节依次变清晰，体会 accommodation 深度线索。</p>
+        <span class="card-link">进入单目调节 →</span>
       </div>
     </a>
 
@@ -48,9 +48,9 @@
       <div class="thumb"><img src="preview_dist_mode.png" alt="畸变模式预览"></div>
       <div class="card-body">
         <span class="card-tag">03 · 非近轴反追迹</span>
-        <h3>畸变 &amp; 可视范围</h3>
-        <p>用 Abbe 正弦条件计算透镜口径裁切、桶形 / 枕形畸变与可视物面半径；此模式不含离焦模糊。</p>
-        <span class="card-link">进入畸变模式 →</span>
+        <h3>边缘畸变与模糊</h3>
+        <p>用 Abbe 正弦条件追迹透镜边缘的实际光线，观察桶形 / 枕形畸变、可视范围裁切与边缘清晰度下降；眼睛按针孔处理。</p>
+        <span class="card-link">进入边缘畸变 →</span>
       </div>
     </a>
 
@@ -81,10 +81,10 @@
         </svg>
       </div>
       <div class="card-body">
-        <span class="card-tag tag-new">04 · NEW 双眼视差</span>
-        <h3>双眼对焦与视差</h3>
-        <p>导入 3D 模型，在俯视图拖动对焦点自动生成双眼视线与焦平面；左右眼画面带正确离焦与视差，可调瞳距和物体变换。</p>
-        <span class="card-link">进入双眼模式 →</span>
+        <span class="card-tag tag-new">04 · 双目立体视觉</span>
+        <h3>双目视差</h3>
+        <p>以人眼双目为默认，俯视图拖动对焦点生成视线与焦平面；左右眼画面带正确离焦与横向视差，可调瞳距和物体变换。</p>
+        <span class="card-link">进入双目视差 →</span>
       </div>
     </a>
   </div>
@@ -95,8 +95,8 @@
       <p><code>index.html</code> 路由主页 → <code>pages/*.html</code> 四个模式页；共用 <code>js/core.js</code>、<code>js/optics.js</code>、<code>js/three-utils.js</code>，模式逻辑在 <code>js/modes/</code>。所有脚本为普通 script，双击 HTML 也能离线运行。</p>
     </div>
     <div>
-      <strong>兼容旧链接</strong>
-      <p><code>index.html?mode=model&amp;focus=5</code> 会自动跳转到 <code>pages/model.html?focus=5</code>；畸变模式的 <code>diameter / gain / dw…</code> 参数键仍然有效。</p>
+      <strong>URL 参数</strong>
+      <p><code>index.html?mode=model&amp;focus=5</code> 会跳转到 <code>pages/model.html?focus=5</code>；各模式也支持原生参数键，例如 <code>diameter</code> / <code>gain</code>。</p>
     </div>
   </section>
 </main>

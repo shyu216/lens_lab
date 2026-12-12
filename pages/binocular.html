@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>双眼对焦与视差 · 透镜模拟器</title>
+<title>双目视差 · 透镜模拟器</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../styles.css">
 <link rel="stylesheet" href="../css/binocular.css">
@@ -11,8 +11,8 @@
 <body data-mode="binocular">
 <header class="topbar">
   <div>
-    <h1>双眼对焦与视差</h1>
-    <p class="sub"><a href="../index.html">← 模式导航</a> · 3D 模型导入 / 可拖动对焦点 / 离焦 + 双目视差</p>
+    <h1>双目视差</h1>
+    <p class="sub"><a href="../index.html">← 模式导航</a> · 晶状体人眼默认 / 可拖动对焦点 / 离焦 + 双目视差</p>
   </div>
   <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
 </header>
@@ -20,20 +20,19 @@
 <main class="layout bino-layout">
   <aside class="panel controls">
     <div id="controlsRoot"></div>
-    <input id="binModelFile" type="file" accept=".glb,.gltf,.obj" hidden>
   </aside>
 
   <section class="stage">
     <div class="stage-head">
       <div>
-        <span class="mode-pill" id="modePill">双眼对焦模式</span>
-        <strong id="modeTitle">双眼视差 + 离焦</strong>
+        <span class="mode-pill" id="modePill">双目视差</span>
+        <strong id="modeTitle">双目视差</strong>
         <p class="mode-intro" id="modeIntro"></p>
       </div>
       <div class="formula" id="formula"></div>
     </div>
 
-    <p class="tips"><strong>操作提示</strong>：在左下俯视图里<strong>拖动绿色对焦点</strong>即可得到左右眼视线与焦平面线；右图会用多瞳孔采样把离焦深度模糊掉，而两只眼的站位差产生视差。瞳距默认 64 mm，可调。</p>
+    <p class="tips"><strong>操作提示</strong>：在左下俯视图里<strong>拖动绿色对焦点</strong>即可得到左右眼视线与焦平面线；右图用多瞳孔采样把离焦深度模糊掉，两只眼的站位差产生视差。内置多层高频文字靶标，按人眼晶状体默认建模，瞳距默认 64 mm，可调。</p>
 
     <div class="bino-grid">
       <div class="bino-column bino-left">
@@ -87,7 +86,7 @@
               <code>汇聚角 = 2·atan((IPD/2)/focusZ)</code>
               <p>两眼各自朝向 F，因此 F 落在两幅画面的中心；深度 ≠ focusZ 的物体在两幅画面中出现横向位移差。</p></div>
             <div class="formula-card"><h4>倒像翻转</h4>
-              <p>眼睛晶状体在视网膜上成倒像，所以默认把渲染结果旋转 180° 显示；关闭开关即可看正立画面。这只是显示选项，不改变任何几何量。</p></div>
+              <p>晶状体在视网膜上成倒像，所以默认把渲染结果旋转 180° 显示；关闭开关即可看正立画面。这只是显示选项，不改变任何几何量。模型使用内置多层视标（人眼默认），无需导入文件。</p></div>
           </div>
         </section>
       </div>

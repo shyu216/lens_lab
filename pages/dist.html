@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>畸变 &amp; 可视范围 · 透镜模拟器</title>
+<title>边缘畸变与模糊 · 透镜模拟器</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../styles.css">
 </head>
 <body data-mode="dist">
 <header class="topbar">
   <div>
-    <h1>畸变 &amp; 可视范围</h1>
-    <p class="sub"><a href="../index.html">← 模式导航</a> · Abbe 正弦条件非近轴反追迹（不含离焦模糊）</p>
+    <h1>边缘畸变与模糊</h1>
+    <p class="sub"><a href="../index.html">← 模式导航</a> · Abbe 正弦条件非近轴反追迹 / 边缘几何畸变与可视范围</p>
   </div>
   <div class="top-note"><span class="dot"></span> 本地运行 · 无需外网 · 长度单位 mm</div>
 </header>
@@ -25,8 +25,8 @@
   <section class="stage">
     <div class="stage-head">
       <div>
-        <span class="mode-pill" id="modePill">畸变模式</span>
-        <strong id="modeTitle">畸变 &amp; 可视范围</strong>
+        <span class="mode-pill" id="modePill">边缘畸变与模糊</span>
+        <strong id="modeTitle">边缘畸变与模糊</strong>
         <p class="mode-intro" id="modeIntro"></p>
       </div>
       <div class="formula" id="formula"></div>
@@ -68,7 +68,7 @@
         <section class="guide-sec">
           <h3>常见问题</h3>
           <dl class="faq">
-            <dt>为什么这里没有模糊？</dt><dd>本模式把眼睛视为针孔，只算几何反追迹；屈光度采样只在图像与 3D 模式生效。</dd>
+            <dt>为什么这里没有模糊？</dt><dd>本模式把眼睛视为针孔，只算几何反追迹；瞳孔离焦采样只在薄透镜成像、单目调节与双目视差三个模式生效。</dd>
             <dt>gain 会改变测量值吗？</dt><dd>不会。gain 只放大画面上的形变便于观察，读数始终按 gain = 1 算。</dd>
           </dl>
         </section>

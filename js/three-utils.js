@@ -34,6 +34,40 @@
     return line;
   }
 
+  /* High-frequency text target texture for the built-in eye-mode models.
+   * Fine type and grid lines give defocus a visible blur cue. */
+  function makeDetailTexture(variant) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f4f7fb'; g.fillRect(0, 0, 512, 512);
+    g.strokeStyle = 'rgba(38,54,77,0.22)'; g.lineWidth = 1;
+    for (let i = 0; i <= 512; i += 16) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512);
+      g.moveTo(0, i); g.lineTo(512, i); g.stroke();
+    }
+    g.fillStyle = '#16283f';
+    g.textAlign = 'center';
+    g.font = 'bold 150px Segoe UI';
+    g.fillText('E', 256, 168);
+    g.font = 'bold 62px Consolas';
+    g.fillText('20 / 20', 256, 262);
+    g.font = 'bold 46px Segoe UI';
+    g.fillText(variant || 'FOCUS', 256, 332);
+    g.font = 'bold 34px Consolas';
+    g.fillText('VISUAL ACUITY', 256, 388);
+    g.font = 'bold 26px Consolas';
+    g.fillText('1 2 3 4 5 6 7 8 9', 256, 436);
+    for (let r = 0; r < 2; ++r) {
+      g.font = 'bold 30px Consolas';
+      g.fillText(r ? 'm n w x z' : 'a e o c v', 256, 470 + r * 26);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
   function clearGroup(group) {
     group.traverse((o) => {
       if (o.userData && o.userData.noDispose) return;
@@ -48,6 +82,26 @@
       if (o.userData && o.userData.labelTexture) o.userData.labelTexture.dispose();
     });
     while (group.children.length) group.remove(group.children[0]);
+  }
+
+  /* OrbitControls with damping only settles when update() runs every frame, and
+   * dragging/zooming never triggers our param-driven render path. Keep a single
+   * shared animation loop alive so every placement view stays interactive. */
+  let orbitLoopRunning = false;
+  function startOrbitLoop() {
+    if (orbitLoopRunning) return;
+    orbitLoopRunning = true;
+    const tick = () => {
+      if (gfx.placementControls && gfx.placementRenderer && gfx.placementScene && gfx.placementCamera) {
+        gfx.placementControls.update();
+        gfx.placementRenderer.render(gfx.placementScene, gfx.placementCamera);
+      }
+      if (LL.modes.binocular && typeof LL.modes.binocular.renderPlacementFrame === 'function') {
+        LL.modes.binocular.renderPlacementFrame();
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   /* ---- orbit placement scene (image + 3D modes) ---- */
@@ -84,6 +138,7 @@
     };
     new ResizeObserver(resize).observe(canvas);
     resize();
+    startOrbitLoop();
   }
 
   function buildPlacement(opt) {
@@ -116,17 +171,22 @@
       gfx.placementContent.add(lab);
     }
 
-    if (isFinite(opt.f)) {
+    const eyeMode = state.mode === 'model' || state.mode === 'binocular';
+    if (isFinite(opt.f) || eyeMode) {
       const lens = new THREE.Mesh(
         new THREE.CylinderGeometry(p.R, p.R, p.t, 64, 1, false),
         new THREE.MeshPhongMaterial({ color: 0x9ad8ff, transparent: true, opacity: 0.34,
           side: THREE.DoubleSide, shininess: 90 })
       );
       lens.rotation.x = Math.PI / 2;
-      lens.position.z = -p.a;
+      // Eye modes: crystalline lens sits just in front of the eyeball.
+      lens.position.z = eyeMode ? -p.D + 8 : -p.a;
+      if (eyeMode) lens.scale.set(0.55, 0.55, 1);
       gfx.placementContent.add(lens);
-      const lab = makeLabel(`LENS  f=${opt.f.toFixed(0)}  R=${p.R}`, '#2b9bd6');
-      lab.position.set(p.R + 50, 0, -p.a);
+      const lab = eyeMode
+        ? makeLabel('晶状体 ≈19 D（人眼默认）', '#2b9bd6')
+        : makeLabel(`LENS  f=${opt.f.toFixed(0)}  R=${p.R}`, '#2b9bd6');
+      lab.position.set(p.R + 50, 0, eyeMode ? -p.D + 8 : -p.a);
       gfx.placementContent.add(lab);
     }
 
@@ -136,7 +196,9 @@
     );
     eye.position.z = -p.D;
     gfx.placementContent.add(eye);
-    const eyeLab = makeLabel('EYE', '#1d2b3d');
+    const eyeLab = eyeMode
+      ? makeLabel('人眼  Ø≈24 mm / 瞳孔可调', '#1d2b3d')
+      : makeLabel('EYE', '#1d2b3d');
     eyeLab.position.set(30, 28, -p.D);
     gfx.placementContent.add(eyeLab);
 
@@ -366,7 +428,7 @@
   }
 
   Object.assign(gfx, {
-    makeLabel, makeLine, clearGroup, initPlacementIfPresent, buildPlacement, renderPlacement,
+    makeLabel, makeLine, makeDetailTexture, clearGroup, startOrbitLoop, initPlacementIfPresent, buildPlacement, renderPlacement,
     initModelRenderIfPresent, setModelRoot, normalizeImported, projectionMatrix,
     renderModelObserved, loadImageFile, loadModelFile,
   });

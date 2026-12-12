@@ -6,11 +6,11 @@
   const { distOptics, distObjectRadius, sampleSourceAt } = LL.optics;
 
   const spec = {
-    pill: '畸变模式', title: '畸变 & 可视范围',
-    intro: '把眼睛当作光轴上的针孔，用非近轴薄透镜反向追迹，查看视野被口径裁切的范围与形变程度。此模式不计算离焦模糊。',
+    pill: '边缘畸变与模糊', title: '边缘畸变与模糊',
+    intro: '用 Abbe 正弦条件做非近轴反向追迹，观察透镜边缘的几何畸变与视野裁切：实际光线偏离近轴预测，物面边缘出现畸变，口径决定了可视范围。把眼睛视为针孔，因此这里只呈现几何形变与清晰度下降，不计算瞳孔离焦模糊。',
     formula: 'sinθ = y/f − sinφ &nbsp;·&nbsp; h = y − a·tanθ',
     sections: [
-      { title: '1. 几何参数（本模式独立）', rows: [
+      { title: '1. 几何参数', rows: [
         { type: 'file', id: 'imageFile', label: '选择源图片（PNG / JPG）', note: 'distImageNote' },
         { key: 'physW', label: '物面宽度 W', unit: 'mm', min: 20, max: 300, step: 1, link: 'aspect',
           hint: '图片的物理宽度。可勾选下方「锁定画幅比例 W/H」联动高度。' },

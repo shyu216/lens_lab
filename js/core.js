@@ -23,12 +23,10 @@
     params: { image: { physW: 100, physH: 66.67, f: 450, R: 25, a: 300, D: 360 } },
     locks: {},
     notes: {
-      imageNote: 'Built-in test target (checkerboard + colour blocks + rings). Replace with PNG / JPG.',
-      modelNote: 'Built-in demo: near 60 mm cubes, mid 160 mm knot, far 260 mm wire sphere.',
-      distNote: 'Uses the photo imported in Image mode. Eye is a pinhole; geometry only, no defocus.',
-      distNote2: 'Abbe sine-condition backward trace. gain only scales displayed distortion.',
-      distImageNote: 'Built-in test target. Import a PNG / JPG to replace it.',
-      binNote: 'Built-in test model. Import a .glb / .gltf / .obj to replace it.',
+      imageNote: '内置测试图：棋盘 + 色块 + 圆环，可替换为 PNG / JPG。',
+      modelNote: '内置三层高频文字靶标，人眼晶状体默认，无需导入模型。',
+      distImageNote: '内置测试图，可导入 PNG / JPG 替换。',
+      binNote: '内置多层高频文字靶标，人眼默认瞳距 64 mm，无需导入模型。',
     },
     image: { img: null, canvas: null, data: null, texture: null, physH: 66.67 },
     model: { root: null, procedural: true },
@@ -323,25 +321,32 @@
   /* Shared numeric readout for the thin-lens image and 3D modes. */
   function updateReadout(opt, mode = state.mode) {
     const cell = (k, v, cls = '') => `<div class="metric ${cls}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
-    const kindMap = {
-      'no-lens': '未成像（无透镜）', real: '实像', virtual: '虚像', 'behind-eye': '实像在眼后',
-    };
+    const eyeMode = mode === 'model';
+    const kindMap = eyeMode
+      ? { 'no-lens': '人眼直接观察', real: '实像', virtual: '虚像', 'behind-eye': '实像在眼后' }
+      : { 'no-lens': '未成像（无透镜）', real: '实像', virtual: '虚像', 'behind-eye': '实像在眼后' };
     const bTxt = isFinite(opt.b) ? `${fmt(opt.b, 1)} mm` : '∞';
     const mTxt = isFinite(opt.m) ? `${fmt(opt.m, 2)}×` : '∞';
     const fTxt = isFinite(opt.f) ? `${fmt(opt.f)} mm` : '∞';
     const warnSingular = isFinite(opt.f) && Math.abs(opt.f - opt.a) < 3;
     const node = el('readout');
     if (!node) return;
-    node.innerHTML =
-      cell('焦距 f', fTxt) +
-      cell('像距 b', bTxt) +
-      cell('横向放大率 M', mTxt) +
-      cell('眼到透镜 e', `${fmt(opt.e, 0)} mm`) +
-      cell('成像类型', kindMap[opt.kind]) +
-      cell('眼到像面距离', `${fmt(opt.apparent, 0)} mm`) +
-      cell('屈光度 P / 焦平面', `${LL.P().diopter.toFixed(1)} D / ${fmt(opt.diopter, 0)} mm`) +
-      cell('光圈数 f/(2R)', isFinite(opt.fnum) ? opt.fnum.toFixed(2) : '∞') +
-      (warnSingular ? cell('提示', 'f ≈ a，像在无穷远', 'warn') : '');
+    node.innerHTML = eyeMode
+      ? cell('晶状体屈光力', `${LL.P().diopter.toFixed(1)} D`) +
+        cell('晶状体质 / 焦距', '≈19 D / ∞（无外部透镜）') +
+        cell('焦平面距离 d_f', `${fmt(opt.diopter, 0)} mm`) +
+        cell('人眼瞳孔半径', `${fmt(LL.P().pupil, 1)} mm`) +
+        cell('观察方式', kindMap[opt.kind]) +
+        cell('眼到物面距离 D', `${fmt(opt.D, 0)} mm`)
+      : cell('焦距 f', fTxt) +
+        cell('像距 b', bTxt) +
+        cell('横向放大率 M', mTxt) +
+        cell('眼到透镜 e', `${fmt(opt.e, 0)} mm`) +
+        cell('成像类型', kindMap[opt.kind]) +
+        cell('眼到像面距离', `${fmt(opt.apparent, 0)} mm`) +
+        cell('屈光度 P / 焦平面', `${LL.P().diopter.toFixed(1)} D / ${fmt(opt.diopter, 0)} mm`) +
+        cell('光圈数 f/(2R)', isFinite(opt.fnum) ? opt.fnum.toFixed(2) : '∞') +
+        (warnSingular ? cell('提示', 'f ≈ a，像在无穷远', 'warn') : '');
 
     const cap = el('placementCaption');
     if (!cap) return;
@@ -349,9 +354,8 @@
       cap.innerHTML =
         `物面在 z=0，透镜 z=−${fmt(opt.a)} mm，眼 z=−${fmt(opt.D)} mm。橙色为像面（${kindMap[opt.kind]}），绿色为当前焦平面。`;
     } else {
-      cap.innerHTML = state.model.procedural
-        ? `演示场景近 / 中 / 远层分别位于 z=−60 / −160 / −260 mm；透镜 z=−${fmt(opt.a)} mm，眼 z=−${fmt(opt.D)} mm。绿色为当前焦平面。`
-        : `模型中心 z=−${LL.P().depth} mm，透镜 z=−${fmt(opt.a)} mm，眼 z=−${fmt(opt.D)} mm。绿色为当前焦平面。`;
+      cap.innerHTML =
+        `内置三层高频文字靶标位于 z=−60 / −160 / −260 mm；晶状体位于人眼前，眼 z=−${fmt(opt.D)} mm。绿色为当前焦平面。`;
     }
   }
 
@@ -411,6 +415,9 @@
       applyUrlParams();
       state.ready = true;
       updateAll();
+      // One shared RAF loop drives every OrbitControls view. It must start only
+      // after setup() so the binocular view's renderer already exists.
+      LL.gfx.startOrbitLoop();
     });
   }
 
