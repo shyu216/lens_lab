@@ -21,20 +21,21 @@
   const LL = window.LL;
   const { el, state, P, DEG, clamp, fmt, download } = LL;
   let zoomPanel = null;
+  const scene = LL.scene;
 
   const spec = {
     pill: '双目视差', title: '双目视差',
-    intro: '双目视差（binocular disparity）演示：两眼相距约 64 mm，各自从略不同的角度观察同一物体，融合后产生深度感。拖动俯视图的对焦点自动生成双眼视线与焦平面；左右眼画面带正确的离焦模糊与横向视差，焦平面上锐利、离焦深度模糊。',
+    intro: '双目视差（binocular disparity）演示：与单目调节页共用同一套场景——7 张按视角等大的 Tumbling E 视力表（300–2000 mm）和 3 个跨深度几何体（750 / 1250 / 1750 mm）。两眼相距约 64 mm，各自从略不同的角度观察，融合后产生深度感。拖动俯视图的对焦点自动生成双眼视线与焦平面；左右眼画面带正确的离焦模糊与横向视差。',
     formula: 'u = X/s + p·(1/d_f − 1/s) &nbsp;·&nbsp; IPD = 64 mm（可调）',
     sections: [
-      { title: '1. 内置多层靶标与摆放', rows: [
+      { title: '1. 共享场景与摆放', rows: [
         { type: 'note', id: 'binNote' },
-        { key: 'tx', label: '平移 X', unit: 'mm', min: -250, max: 250, step: 5,
-          hint: '模型中心相对光轴的左右位置（右为正）。' },
-        { key: 'ty', label: '平移 Y', unit: 'mm', min: -150, max: 150, step: 5,
-          hint: '模型中心的上下位置（上为正）。' },
-        { key: 'tz', label: '平移 Z（深度）', unit: 'mm', min: 200, max: 1200, step: 10,
-          hint: '模型中心到双眼平面的距离。比对焦点远则模糊。' },
+        { key: 'tx', label: '平移 X', unit: 'mm', min: -600, max: 600, step: 10,
+          hint: '整套场景相对光轴的左右偏移（右为正）。' },
+        { key: 'ty', label: '平移 Y', unit: 'mm', min: -300, max: 300, step: 10,
+          hint: '整套场景的上下偏移（上为正）。' },
+        { key: 'tz', label: '场景深度偏移', unit: 'mm', min: -600, max: 600, step: 10,
+          hint: '整套场景沿视线平移；实际深度 = 场景原始深度 × 缩放 + 本偏移。' },
         { key: 'rx', label: '旋转 X', unit: '°', min: -180, max: 180, step: 5,
           hint: '绕水平轴俯仰。' },
         { key: 'ry', label: '旋转 Y', unit: '°', min: -180, max: 180, step: 5,
@@ -42,18 +43,18 @@
         { key: 'rz', label: '旋转 Z', unit: '°', min: -180, max: 180, step: 5,
           hint: '绕视线轴滚转。' },
         { key: 'scale', label: '缩放', unit: '×', min: 0.2, max: 3, step: 0.1,
-          hint: '模型整体等比缩放。' },
+          hint: '整套场景等比缩放；视角大小不变，但物理尺寸与深度一起变化。' },
       ]},
       { title: '2. 人眼默认 · 双眼与对焦点', rows: [
         { key: 'ipd', label: '瞳距 IPD', unit: 'mm', min: 40, max: 90, step: 1,
           hint: '两眼瞳孔中心间距，人眼默认 64 mm。增大后视差更明显。' },
-        { key: 'focusX', label: '对焦点 X', unit: 'mm', min: -250, max: 250, step: 5,
+        { key: 'focusX', label: '对焦点 X', unit: 'mm', min: -900, max: 900, step: 10,
           hint: '也可以直接在左侧俯视图里拖动绿色对焦点。' },
-        { key: 'focusY', label: '对焦点 Y', unit: 'mm', min: -150, max: 150, step: 5,
+        { key: 'focusY', label: '对焦点 Y', unit: 'mm', min: -300, max: 300, step: 10,
           hint: '对焦点的高度；俯视图只显示 X / Z，这一项用滑块调整。' },
-        { key: 'focusZ', label: '对焦点深度', unit: 'mm', min: 150, max: 1200, step: 10,
-          hint: '对焦点到双眼平面的距离。等于模型深度时模型最清晰。' },
-        { type: 'buttons', items: [{ id: 'binFocusBtn', label: '对焦到模型中心', strong: true }] },
+        { key: 'focusZ', label: '对焦点深度', unit: 'mm', min: 150, max: 6000, step: 10,
+          hint: '对焦点到双眼平面的距离。等于某个场景目标的深度时该目标最清晰。' },
+        { type: 'buttons', items: [{ id: 'binFocusBtn', label: '对焦到场景中心', strong: true }] },
         { key: 'fov', label: '视野角 FOV', unit: '°', min: 20, max: 80, step: 1,
           hint: '单眼画面的全角视野。' },
         { key: 'pupil', label: '瞳孔半径', unit: 'mm', min: 0.5, max: 4, step: 0.1,
@@ -75,8 +76,8 @@
   };
 
   const defaults = {
-    tx: 0, ty: 0, tz: 600, rx: 0, ry: 0, rz: 0, scale: 1,
-    ipd: 64, focusX: 0, focusY: 0, focusZ: 600,
+    tx: 0, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0, scale: 1,
+    ipd: 64, focusX: 0, focusY: 0, focusZ: scene.centerDistance,
     fov: 45, pupil: 2.0, samples: 9, invertFlip: true,
   };
 
@@ -99,53 +100,9 @@
     root.scale.setScalar(p.scale);
   }
 
-  /* ---- built-in multi-depth test model ---- */
-  function buildDemoModel() {
-    const g = new THREE.Group();
-    const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({
-      color, roughness: 0.5, metalness: 0.05, side: THREE.DoubleSide, ...opts,
-    });
-
-    // Front layer: high-frequency text cards, creates strong horizontal parallax
-    // and makes the circle of confusion obvious when defocused.
-    const texNear = LL.gfx.makeDetailTexture('NEAR');
-    const texMid = LL.gfx.makeDetailTexture('MID');
-    const texFar = LL.gfx.makeDetailTexture('FAR');
-    for (let i = -2; i <= 2; ++i) {
-      const card = new THREE.Mesh(new THREE.PlaneGeometry(44, 44),
-        new THREE.MeshBasicMaterial({ map: texNear, side: THREE.DoubleSide }));
-      card.position.set(i * 52, -46, -105);
-      g.add(card);
-    }
-    // Middle layer: orange knot wrapped in a fine-text card at the centre.
-    const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(48, 13, 128, 16), mat(0xef8b55));
-    g.add(knot);
-    const midCard = new THREE.Mesh(new THREE.PlaneGeometry(110, 70),
-      new THREE.MeshBasicMaterial({ map: texMid, side: THREE.DoubleSide }));
-    midCard.position.set(0, 0, 6);
-    g.add(midCard);
-    // Back layer: green wire sphere and a red bar with a far text card.
-    const sphere = new THREE.Mesh(
-      new THREE.SphereGeometry(60, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0x47c994, wireframe: true, side: THREE.DoubleSide })
-    );
-    sphere.position.set(70, 48, 110);
-    g.add(sphere);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(22, 150, 22), mat(0xe05252));
-    bar.position.set(-95, 0, 110);
-    g.add(bar);
-    const farCard = new THREE.Mesh(new THREE.PlaneGeometry(120, 90),
-      new THREE.MeshBasicMaterial({ map: texFar, side: THREE.DoubleSide }));
-    farCard.position.set(0, -70, 110);
-    g.add(farCard);
-    // Reference floor.
-    const grid = new THREE.GridHelper(360, 12, 0x95a4b8, 0xc3cedd);
-    grid.rotation.x = Math.PI / 2;
-    grid.position.y = -115;
-    g.add(grid);
-
-    g.traverse((o) => { o.frustumCulled = false; });
-    return g;
+  /* ---- shared scene root (same definition as the accommodation page) ---- */
+  function buildSharedModel() {
+    return scene.build();
   }
 
   function setRoot(root) {
@@ -186,7 +143,7 @@
     placementContent.add(placementModelHolder);
     placementOverlay = new THREE.Group();
     placementContent.add(placementOverlay);
-    placementCamera = new THREE.PerspectiveCamera(46, 1, 1, 6000);
+    placementCamera = new THREE.PerspectiveCamera(46, 1, 1, 12000);
     placementCamera.position.set(360, 290, 260);
     placementControls = new THREE.OrbitControls(placementCamera, pc);
     placementControls.enableDamping = true;
@@ -291,7 +248,7 @@
     const lab = LL.gfx.makeLabel(`FOCUS  x=${fmt(P().focusX)}  z=${fmt(P().focusZ)}`, '#0d9265');
     lab.position.set(F.x, F.y + 55, F.z);
     placementOverlay.add(lab);
-    placementControls.target.set(0, 0, -P().tz * 0.5);
+    placementControls.target.set(0, 0, -scene.depthRange(P().tz, P().scale).center);
     renderPlacement();
   }
 
@@ -310,7 +267,7 @@
     const aspect = W / H;
     const tanHalf = Math.tan(P().fov / 2 * DEG);
     const sx = 1 / (tanHalf * aspect), sy = 1 / tanHalf;
-    const near = 10, far = 4000;
+    const near = 10, far = 12000;
     const A = -(far + near) / (far - near);
     const B = -2 * far * near / (far - near);
     const m = new THREE.Matrix4();
@@ -409,7 +366,11 @@
   let topCanvas, topRect, dragging = false;
 
   function topViewRange() {
-    return { xMin: -280, xMax: 280, zMin: 0, zMax: 1300 };
+    const p = P();
+    const fps = scene.footprints(p.tz, p.scale, p.tx);
+    const xHalf = Math.max(420, ...fps.map((f) => Math.abs(f.x) + f.width / 2 + 80));
+    const zMax = Math.max(2200, ...fps.map((f) => f.distance + 160));
+    return { xMin: -xHalf, xMax: xHalf, zMin: -180, zMax };
   }
 
   function topProject(x, z) {
@@ -433,17 +394,20 @@
     if (!topCanvas) return;
     const W = topCanvas.width, H = topCanvas.height;
     const ctx = topCanvas.getContext('2d');
+    const r = topViewRange();
     topRect = { x: 34, y: 22, w: W - 68, h: H - 66 };
     ctx.fillStyle = '#f3f6fb'; ctx.fillRect(0, 0, W, H);
 
     ctx.strokeStyle = '#dbe3ee'; ctx.lineWidth = 1;
     ctx.fillStyle = '#8b9aae'; ctx.font = '11px Consolas';
-    for (let z = 0; z <= 1300; z += 100) {
+    const stepZ = r.zMax > 4000 ? 500 : 200;
+    for (let z = 0; z <= r.zMax; z += stepZ) {
       const p = topProject(0, z);
       ctx.beginPath(); ctx.moveTo(topRect.x, p.y); ctx.lineTo(topRect.x + topRect.w, p.y); ctx.stroke();
       ctx.fillText(`${z}`, 6, p.y + 4);
     }
-    for (let x = -200; x <= 200; x += 100) {
+    const stepX = (r.xMax - r.xMin) > 1800 ? 400 : 200;
+    for (let x = r.xMin; x <= r.xMax; x += stepX) {
       const p = topProject(x, 0);
       ctx.beginPath(); ctx.moveTo(p.x, topRect.y); ctx.lineTo(p.x, topRect.y + topRect.h); ctx.stroke();
       ctx.fillText(`${x}`, p.x - 10, H - 12);
@@ -480,20 +444,30 @@
       ctx.fillText(label, p.x - 4, p.y + 22);
     });
 
-    // Object footprint (project the 4 X/Z corners of its world bounding box).
-    if (state.bino.root) {
-      const box = new THREE.Box3().setFromObject(state.bino.root);
-      const corners = [
-        [box.min.x, box.min.z], [box.max.x, box.min.z],
-        [box.max.x, box.max.z], [box.min.x, box.max.z],
-      ].map(([x, z]) => topProject(x, -z));
-      ctx.strokeStyle = '#7a8ca3'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#5c6f87'; ctx.font = '11px Segoe UI';
-      ctx.fillText('MODEL', corners[0].x, corners[0].y - 7);
-    }
+    // Actual scene footprints in the top view: every chart and solid is drawn
+    // at its transformed X/Z, not as one opaque bounding rectangle.
+    const p = P();
+    scene.footprints(p.tz, p.scale, p.tx).forEach((f) => {
+      const c = topProject(f.x, f.distance);
+      const halfW = Math.max(2, f.width / 2 / (r.xMax - r.xMin) * topRect.w);
+      const color = f.kind === 'chart' ? '#1668c7'
+        : f.kind === 'knot' ? '#ef8b55'
+          : f.kind === 'sphere' ? '#47c994' : '#e05252';
+      ctx.save();
+      if (f.kind === 'chart') {
+        ctx.fillStyle = 'rgba(22,104,199,0.20)';
+        ctx.strokeStyle = color; ctx.lineWidth = 1;
+        ctx.fillRect(c.x - halfW, c.y - 3, halfW * 2, 6);
+        ctx.strokeRect(c.x - halfW, c.y - 3, halfW * 2, 6);
+      } else {
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(c.x, c.y, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#1d2b3d'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.fillStyle = color; ctx.font = '10px Consolas';
+      ctx.fillText(`${Math.round(f.distance)}`, c.x + halfW + 5, c.y - 4);
+      ctx.restore();
+    });
 
     // Gaze rays and focal-plane lines.
     const fp = topProject(P().focusX, P().focusZ);
@@ -504,7 +478,7 @@
       const dx = P().focusX - E.x, dz = P().focusZ;
       const len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len, nz = dx / len;
-      const half = 120;
+      const half = 120 * p.scale;
       const a = topProject(P().focusX + nx * half, P().focusZ + nz * half);
       const b = topProject(P().focusX - nx * half, P().focusZ - nz * half);
       ctx.strokeStyle = color; ctx.lineWidth = 2;
@@ -563,7 +537,8 @@
       `<div class="metric ${cls}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
     const node = el('binoReadout');
     if (node) {
-      const delta = p.tz - p.focusZ;
+      const range = scene.depthRange(p.tz, p.scale);
+      const delta = p.focusZ - range.center;
       node.innerHTML =
         cell('瞳距 IPD', `${p.ipd} mm`) +
         cell('对焦点 F', `(${fmt(p.focusX)}, ${fmt(p.focusY)}, ${fmt(p.focusZ)}) mm`) +
@@ -571,9 +546,9 @@
         cell('右眼聚焦距离', `${fmt(dfR, 1)} mm`) +
         cell('汇聚角', `${fmt(conv, 1)}°`) +
         cell('等效屈光度', `${fmt(2000 / (dfL + dfR), 2)} D`) +
-        cell('模型深度', `${fmt(p.tz)} mm`) +
-        cell('离焦量 Δz', `${delta > 0 ? '+' : ''}${fmt(delta)} mm`,
-          Math.abs(delta) > 40 ? 'warn' : '') +
+        cell('场景深度', `${fmt(range.min)}–${fmt(range.max)} mm`) +
+        cell('对焦偏移 Δz', `${delta > 0 ? '+' : ''}${fmt(delta)} mm`,
+          Math.abs(delta) > 200 ? 'warn' : '') +
         cell('倒像翻转', p.invertFlip ? '开（视网膜像）' : '关（正立像）');
     }
     const lc = el('binoLeftCaption'), rc = el('binoRightCaption');
@@ -586,7 +561,7 @@
   /* ---- mode hooks ---- */
   function constrain(p) {
     p.focusZ = Math.max(p.focusZ, 150);
-    p.tz = Math.max(p.tz, 200);
+    p.tz = LL.clamp(p.tz, -600, 600);
   }
 
   function onParam(key) {
@@ -618,13 +593,14 @@
       hint: '点击上方任一眼画面选择放大中心',
       markerLabel: 'F',
     });
-    setRoot(buildDemoModel());
-    LL.setNote('binNote', '内置多层靶标：近层文字卡、中层环面 + 文字卡、远层线框球 / 红柱 / 文字卡。表面为高频文字，离焦时模糊清晰可见。人眼默认瞳距 64 mm，无需导入模型。');
+    setRoot(buildSharedModel());
+    LL.setNote('binNote', scene.note + ' 与单目调节页共用同一定义；人眼默认瞳距 64 mm。');
 
     el('binFocusBtn').addEventListener('click', () => {
-      LL.setParam('focusX', P().tx);
-      LL.setParam('focusY', P().ty);
-      LL.setParam('focusZ', P().tz);
+      const p = P();
+      LL.setParam('focusX', p.tx);
+      LL.setParam('focusY', p.ty);
+      LL.setParam('focusZ', scene.depthRange(p.tz, p.scale).center);
     });
     el('binDownloadL').addEventListener('click', () =>
       download(el('binoLeftCanvas').toDataURL('image/png'), 'left_eye.png'));

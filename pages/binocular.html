@@ -33,7 +33,7 @@
       <div class="formula" id="formula"></div>
     </div>
 
-    <p class="tips"><strong>操作提示</strong>：在左下俯视图里<strong>拖动绿色对焦点</strong>即可得到左右眼视线与焦平面线；右图用多瞳孔采样把离焦深度模糊掉，两只眼的站位差产生视差。<strong>点击任意一只眼的画面</strong>可把该处作为中心，在下方对应视图里局部放大；用 <strong>− / +</strong> 调整倍率。内置多层高频文字靶标，按人眼晶状体默认建模，瞳距默认 64 mm，可调。</p>
+    <p class="tips"><strong>操作提示</strong>：场景与单目调节页共用：7 张按视角等大的 Tumbling E 视力表（300–2000 mm）和 3 个跨深度几何体（750 / 1250 / 1750 mm）。在左下俯视图里<strong>拖动绿色对焦点</strong>即可得到左右眼视线与焦平面线，俯视图同时画出每个场景物体的实际 X/Z 投影；右图用多瞳孔采样产生离焦模糊，两只眼的站位差产生视差。点击任一眼画面可在下方局部放大，用 <strong>− / +</strong> 调倍率。</p>
 
     <div class="bino-grid">
       <div class="bino-column bino-left">
@@ -45,7 +45,7 @@
         <div class="view-card">
           <div class="view-title">人体俯视 · 拖动对焦点 <span>横轴 X / 纵轴深度（mm）</span></div>
           <canvas id="binoTopCanvas" width="620" height="430"></canvas>
-          <div class="caption">绿色圆点可拖动；虚线为双眼到对焦点的视线，短实线为各自的焦平面线。虚线矩形是模型包围盒投影。</div>
+          <div class="caption">绿色圆点可拖动；虚线为双眼到对焦点的视线，短实线为各自的焦平面线。蓝色矩形 = 视力表，橙 / 绿 / 红圆点 = 环面 / 线框球 / 红柱，标注为其实际深度（mm）。坐标范围随场景缩放自动调整。</div>
         </div>
       </div>
 
@@ -65,7 +65,7 @@
         </div>
         <div id="zoomMount" class="zoom-mount"></div>
         <div class="bino-note">
-          <strong>读图要点</strong>：模型深度等于对焦点深度时最锐；比焦点近 / 远的层会按瞳孔采样产生模糊圆。
+          <strong>读图要点</strong>：某个场景目标的深度等于对焦点深度时最锐；比焦点近 / 远的目标会按瞳孔采样产生模糊圆。
           两眼画面里同一物体的横向位置不同，就是双目视差；视差随 IPD 增大而增大。
         </div>
       </div>
@@ -76,7 +76,7 @@
       <div class="guide-body">
         <section class="guide-sec">
           <h3>坐标系</h3>
-          <p>x 向右、y 向上、−z 为注视方向。左眼位于 (−IPD/2, 0, 0)，右眼位于 (+IPD/2, 0, 0)；对焦点 F = (focusX, focusY, −focusZ)；模型中心在 (tx, ty, −tz)，可独立旋转与缩放。</p>
+          <p>x 向右、y 向上、−z 为注视方向。左眼位于 (−IPD/2, 0, 0)，右眼位于 (+IPD/2, 0, 0)；对焦点 F = (focusX, focusY, −focusZ)。共享场景里的目标位于 z = −s，其中 s 为距眼深度；整套场景可被 tx / ty / tz 平移与等比缩放。tz 是深度偏移，目标实际深度 = s × scale + tz。</p>
         </section>
         <section class="guide-sec">
           <div class="formula-grid">
@@ -88,7 +88,7 @@
               <code>汇聚角 = 2·atan((IPD/2)/focusZ)</code>
               <p>两眼各自朝向 F，因此 F 落在两幅画面的中心；深度 ≠ focusZ 的物体在两幅画面中出现横向位移差。</p></div>
             <div class="formula-card"><h4>倒像翻转</h4>
-              <p>晶状体在视网膜上成倒像，所以默认把渲染结果旋转 180° 显示；关闭开关即可看正立画面。这只是显示选项，不改变任何几何量。模型使用内置多层视标（人眼默认），无需导入文件。</p></div>
+              <p>晶状体在视网膜上成倒像，所以默认把渲染结果旋转 180° 显示；关闭开关即可看正立画面。这只是显示选项，不改变任何几何量。场景与单目调节页共用同一份定义（7 张视力表 + 3 个几何体），无需导入文件。</p></div>
           </div>
         </section>
       </div>
@@ -103,6 +103,7 @@
 <script src="../js/core.js"></script>
 <script src="../js/optics.js"></script>
 <script src="../js/three-utils.js"></script>
+<script src="../js/scene-model.js"></script>
 <script src="../js/zoom-views.js"></script>
 <script src="../js/modes/binocular.js"></script>
 <script src="../app.js"></script>

@@ -39,7 +39,7 @@
       <div class="card-body">
         <span class="card-tag">02 · 晶状体 / GPU 自定义投影</span>
         <h3>单目调节 Accommodation</h3>
-        <p>距眼 300–2000 mm 每 30 cm 一张 Tumbling E 视力表，逐档调节晶状体屈光力，对照 0.3 D 人眼景深看清晰度切换。</p>
+        <p>与双目视差共用一套场景：距眼 300–2000 mm 的 7 张 Tumbling E 视力表 + 3 个跨深度几何体，按视角等大排布，只看离焦差异。</p>
         <span class="card-link">进入单目调节 →</span>
       </div>
     </a>
@@ -83,7 +83,7 @@
       <div class="card-body">
         <span class="card-tag tag-new">04 · 双目立体视觉</span>
         <h3>双目视差</h3>
-        <p>以人眼双目为默认，俯视图拖动对焦点生成视线与焦平面；左右眼画面带正确离焦与横向视差，可调瞳距和物体变换。</p>
+        <p>与单目调节共用同一场景，俯视图拖动对焦点生成视线与焦平面，并画出每个物体的 X/Z 投影；左右眼画面带正确离焦与横向视差。</p>
         <span class="card-link">进入双目视差 →</span>
       </div>
     </a>
@@ -92,7 +92,7 @@
   <section class="home-foot">
     <div>
       <strong>仓库结构</strong>
-      <p><code>index.html</code> 路由主页 → <code>pages/*.html</code> 四个模式页；共用 <code>js/core.js</code>、<code>js/optics.js</code>、<code>js/three-utils.js</code>，模式逻辑在 <code>js/modes/</code>。所有脚本为普通 script，双击 HTML 也能离线运行。</p>
+      <p><code>index.html</code> 路由主页 → <code>pages/*.html</code> 四个模式页；共用 <code>js/core.js</code>、<code>js/optics.js</code>、<code>js/three-utils.js</code>、<code>js/scene-model.js</code>，模式逻辑在 <code>js/modes/</code>。所有脚本为普通 script，双击 HTML 也能离线运行。</p>
     </div>
     <div>
       <strong>URL 参数</strong>

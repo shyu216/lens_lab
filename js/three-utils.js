@@ -223,7 +223,7 @@
       clone.traverse((o) => { o.userData.noDispose = true; });
       gfx.placementContent.add(clone);
       const lab = state.mode === 'model'
-        ? makeLabel('EYE CHARTS  300–2000 mm / 300 mm step', '#62b6ff')
+        ? makeLabel(LL.scene ? 'SHARED SCENE  7 CHARTS + 3 SOLIDS' : 'EYE CHARTS', '#62b6ff')
         : makeLabel(p.proceduralName ? 'DEMO MODEL' : `3D MODEL  z=-${p.depth}`, '#62b6ff');
       lab.position.set(0, 160, state.mode === 'model' ? -p.D + 1000 : -p.depth);
       gfx.placementContent.add(lab);
@@ -350,7 +350,15 @@
     if (state.model.root && gfx.renderScene) gfx.renderScene.remove(state.model.root);
     state.model.root = root;
     state.model.procedural = procedural;
-    root.position.z = procedural ? 0 : -P('model').depth;
+    if (procedural && LL.scene) {
+      // Shared scene has local z = -s; flip z and move the eye plane to -D so
+      // a target at distance s lands at world z = s - D.
+      root.position.set(0, 0, -P('model').D);
+      root.rotation.set(0, 0, 0);
+      root.scale.set(1, 1, -1);
+    } else {
+      root.position.z = -P('model').depth;
+    }
     if (gfx.renderScene) gfx.renderScene.add(root);
     LL.scheduleUpdate();
   }

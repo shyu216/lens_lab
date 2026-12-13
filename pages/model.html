@@ -36,7 +36,7 @@
       <div class="formula" id="formula"></div>
     </div>
 
-    <p class="tips"><strong>操作提示</strong>：7 张 Tumbling E 视力表位于距眼 300 / 600 / 900 / 1200 / 1500 / 1800 / 2000 mm（每 30 cm 一张），且彼此错开视角，可同屏比较。点距离按钮逐档对焦；人眼景深约 0.3 D，焦平面附近 ΔP ≤ 0.15 D 的视标仍清晰，其余明显糊掉。点击投影视图可选放大中心，在下方局部放大视图里细看视标边缘；用 − / + 调倍率。</p>
+    <p class="tips"><strong>操作提示</strong>：与双目视差页共用同一场景：7 张 Tumbling E 视力表（300–2000 mm，每 30 cm 一张）分布在左上 / 中上 / 右上 / 左下 / 中下 / 右下 / 正中，另有 3 个几何体在 750 / 1250 / 1750 mm。所有目标按视角等大排布，可同屏比较，只有离焦程度不同。点距离按钮逐档对焦；点击投影视图可选放大中心，用 − / + 调倍率。</p>
 
     <div class="views" id="mainViews">
       <div class="view-card">
@@ -55,7 +55,7 @@
 
     <div class="readout" id="readout"></div>
     <div class="legend">
-      <span><i class="sw object"></i>7 张视力表</span>
+      <span><i class="sw object"></i>7 张视力表 + 3 个几何体</span>
       <span><i class="sw lens"></i>晶状体（人眼默认）</span>
       <span><i class="sw focus"></i>当前焦平面</span>
     </div>
@@ -66,7 +66,7 @@
         <section class="guide-sec">
           <h3>快速上手</h3>
           <ol class="steps">
-            <li>7 张视力表按距眼 300–2000 mm、每 30 cm 一张排布，并错开视角，因此可在一幅画面里同时看到全部视标。</li>
+            <li>共享场景含 7 张视力表（300–2000 mm，每 30 cm 一张）与 3 个几何体（750 / 1250 / 1750 mm），分布在不同视角位置；面板物理尺寸随深度增大，因此投影后看起来一样大。</li>
             <li>点距离按钮（300 / 600 / … / 2000 mm）或调节「晶状体屈光力 P」改变焦平面 d_f = 1000/P，观察哪张视标变锐利。</li>
             <li>对照读数里的 ΔP：人眼景深约 0.3 D，ΔP ≤ 0.15 D 的视标仍清晰；远处的视标屈光度间隔变小，这也是人眼难以分辨远距深度的原因。</li>
             <li>默认按人眼晶状体建模（无外部透镜，β = 1），瞳孔半径默认 2 mm。</li>
@@ -93,6 +93,7 @@
 <script src="../js/core.js"></script>
 <script src="../js/optics.js"></script>
 <script src="../js/three-utils.js"></script>
+<script src="../js/scene-model.js"></script>
 <script src="../js/zoom-views.js"></script>
 <script src="../js/modes/model.js"></script>
 <script src="../app.js"></script>

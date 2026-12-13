@@ -1,4 +1,4 @@
-/* Monocular accommodation mode: a Snellen-chart corridor rendered through a
+/* Monocular accommodation mode: the shared eye-chart scene rendered through a
  * custom projective camera with pupil sampling. No external thin lens. */
 (() => {
   'use strict';
@@ -6,26 +6,16 @@
   const { el, state, P, download } = LL;
   let zoomPanel = null;
 
-  // Eye charts every 30 cm from 300 mm to 2000 mm, measured from the eye.
-  const CHART_DISTANCES = [300, 600, 900, 1200, 1500, 1800, 2000];
-  // Distinct visual angles keep every chart visible at once instead of letting
-  // the nearest chart occlude all the others.
-  const CHART_LAYOUT = CHART_DISTANCES.map((s, i) => {
-    const u = -0.66 + i * 0.22;
-    const v = (i % 2 === 0 ? 1 : -1) * 0.38;
-    return {
-      s, u, v,
-      x: u * s, y: v * s,
-      w: 0.28 * s, h: 0.28 * s * 640 / 512,
-    };
-  });
+  const scene = LL.scene;
+  const CHART_DISTANCES = scene.CHART_DISTANCES;
+  const CHART_ITEMS = scene.items.filter((it) => it.kind === 'chart');
 
   const spec = {
     pill: '单目调节', title: '单目调节 Accommodation',
-    intro: '单眼调节（accommodation）演示：7 张视力表沿视线放在距眼 300–2000 mm、每隔 30 cm 一张。改变晶状体屈光力把不同深度的视标移到焦平面；人眼景深约 0.3 D，焦平面附近 ΔP 小于约 0.15 D 的视标仍清晰，更远的则因瞳孔采样出现真实离焦模糊。',
+    intro: '单眼调节（accommodation）演示：与双目视差页共用同一套场景——7 张 Tumbling E 视力表沿视线放在距眼 300–2000 mm、每隔 30 cm 一张，另有 3 个几何体插在 750 / 1250 / 1750 mm。所有目标按视角等大排布，远处面板物理尺寸更大，因此同屏可见且只有离焦程度不同。改变晶状体屈光力即可逐档对焦；人眼景深约 0.3 D。',
     formula: 'd_f = 1000/P &nbsp;·&nbsp; ΔP = |1000/s − P|',
     sections: [
-      { title: '1. 视力表阵列（距眼 300–2000 mm）', rows: [
+      { title: '1. 共享场景（距眼 300–2000 mm）', rows: [
         { type: 'note', id: 'modelNote' },
         { type: 'buttons', items: CHART_DISTANCES.map((s) =>
           ({ id: `focusS${s}`, label: `${s} mm` })) },
@@ -52,46 +42,25 @@
   };
 
   // Fixed crystalline-lens / human-eye defaults; no external thin-lens controls.
-  // D=2300 puts the nearest chart at z=-2000 and the farthest at z=-300.
+  // D=2300 puts the nearest scene target at z=-2000 and the farthest at z=-300.
   const defaults = {
     depth: 160, useLens: false, f: 450, R: 25, t: 6, a: 300, D: 2300,
     diopter: 0.85, pupil: 2.0, fov: 40, samples: 9, sweep: false,
   };
 
   function nearestChart(diopter) {
-    let best = CHART_LAYOUT[0], gap = Infinity;
-    CHART_LAYOUT.forEach((c) => {
-      const g = Math.abs(1000 / c.s - diopter);
+    let best = CHART_ITEMS[0], gap = Infinity;
+    CHART_ITEMS.forEach((c) => {
+      const g = Math.abs(1000 / c.distance - diopter);
       if (g < gap) { gap = g; best = c; }
     });
-    return { s: best.s, dP: gap };
+    return { s: best.distance, dP: gap };
   }
 
-  function buildProceduralModel() {
-    const group = new THREE.Group();
-    const D = P('model').D;
-    CHART_LAYOUT.forEach((c) => {
-      const chart = new THREE.Mesh(
-        new THREE.PlaneGeometry(c.w, c.h),
-        new THREE.MeshBasicMaterial({
-          map: LL.gfx.makeEyeChartTexture(c.s), side: THREE.DoubleSide,
-        })
-      );
-      chart.position.set(c.x, c.y, c.s - D);
-      group.add(chart);
-    });
-    // A faint rail through the chart bases makes the depth corridor readable
-    // in the placement view.
-    const rail = LL.gfx.makeLine(
-      CHART_LAYOUT.map((c) => new THREE.Vector3(c.x, c.y - c.h / 2 - 26, c.s - D)),
-      0x7f96b5, true
-    );
-    group.add(rail);
-    group.traverse((o) => { o.frustumCulled = false; });
-    LL.gfx.setModelRoot(group, true);
-    LL.setNote('modelNote',
-      '7 张视力表距眼 300 / 600 / 900 / 1200 / 1500 / 1800 / 2000 mm，每 30 cm 一张；' +
-      '每张含 Tumbling E 高频视标。人眼景深约 0.3 D，ΔP ≤ 0.15 D 的视标仍清晰。');
+  function buildSharedModel() {
+    LL.gfx.setModelRoot(scene.build(), true);
+    LL.setNote('modelNote', scene.note +
+      ' 人眼景深约 0.3 D，ΔP ≤ 0.15 D 的目标仍清晰。');
   }
 
   const setFocus = (mm) => LL.setParam('diopter', LL.clamp(1000 / mm, 0.5, 12));
@@ -107,7 +76,7 @@
       title: '局部放大',
       hint: '点击上方投影视图选择放大中心',
     });
-    buildProceduralModel();
+    buildSharedModel();
     CHART_DISTANCES.forEach((s) => {
       el(`focusS${s}`).addEventListener('click', () => setFocus(s));
     });
@@ -141,7 +110,7 @@
   LL.modes.model = {
     spec, defaults, needsModelRenderer: true,
     chartDistances: CHART_DISTANCES,
-    chartLayout: CHART_LAYOUT,
+    chartLayout: CHART_ITEMS,
     nearestChart,
     constrain, setup, render,
   };
